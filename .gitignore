@@ -1,0 +1,15 @@
+# 本地截图与测试输出
+.screenshots/
+selftest*.txt
+shot_*.png
+
+# 构建中间文件
+**/src/build/
+*.o
+*.map
+*.tmp
+*.bak
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
