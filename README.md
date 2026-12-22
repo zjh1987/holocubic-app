@@ -7,7 +7,7 @@ HoloCubic 小电视应用合集，使用 Lua + LVGL 开发，遵循 [clocteck/ho
 | 应用 | 目录 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | 一键关机 / Power Off | [`power_off/`](power_off/) | v1.0.1 | 短按 HOME 关闭指示灯并进入 ESP32-S3 深睡，屏幕与指示灯熄灭后可安全拔掉 USB-C 电源线 |
-| 会议记忆 / Meeting Memory | [`meeting_memory/`](meeting_memory/) | v1.0.0 | 参考会议记忆 Windows 客户端的 HoloCubic 录音端：登录、项目/模板、16 kHz WAV 录音、流式上传、状态跟踪、待上传重试、崩溃恢复、BLE 外置拾音器管理、声纹登记与 Web 配置页 |
+| 会议记忆 / Meeting Memory | [`meeting_memory/`](meeting_memory/) | v1.1.1 | 参考会议记忆 Windows 客户端的 HoloCubic 录音端：登录、项目/模板、16 kHz WAV 录音、流式上传、状态跟踪、待上传重试、崩溃恢复、BLE 外置拾音器管理、声纹登记、敲击手势（双击/三击，后台开关与标定）与 Web 配置页 |
 
 ## 仓库结构
 

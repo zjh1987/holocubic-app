@@ -35,7 +35,7 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:16px 
 .card h2 .tag{font-size:11px;color:var(--muted);font-weight:500;border:1px solid var(--line);padding:1px 7px;border-radius:99px}
 label.field{display:block;margin:0 0 10px}
 label.field span{display:block;margin-bottom:4px;color:var(--muted);font-size:12px}
-input[type=text],input[type=password],select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#08111e;color:var(--text);padding:8px 10px;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#08111e;color:var(--text);padding:8px 10px;outline:none;transition:border-color .15s,box-shadow .15s}
 input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,140,255,.14)}
 textarea{resize:vertical;min-height:74px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
@@ -159,6 +159,23 @@ footer{margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between
         <div class="bar hidden" id="procBar"><i id="procFill"></i></div>
         <div class="notice hidden" id="jobNotice"></div>
       </section>
+
+      <section class="card">
+        <h2>敲击手势 <span class="tag">可选 · 与 HOME/网页并存</span></h2>
+        <label class="check"><input type="checkbox" id="tap_enabled"> 启用敲击手势（仅“会议记忆”在前台时生效）</label>
+        <div class="row" style="margin-top:10px">
+          <label class="field"><span>敲击阈值（g，越小越灵敏）</span><input type="number" id="tap_threshold_g" min="0.008" max="2" step="0.005"></label>
+          <label class="field"><span>三击计数窗口（毫秒）</span><input type="number" id="tap_window_ms" min="600" max="4000" step="100"></label>
+          <label class="field"><span>结算静默（毫秒，最后一击后等待）</span><input type="number" id="tap_settle_ms" min="200" max="1200" step="50"></label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="btnTapSave">保存敲击设置</button>
+          <button id="btnTapCalibrate">保存并开始敲击标定</button>
+          <span class="msg" id="tapMsg"></span>
+        </div>
+        <div class="notice" id="tapHint">开启后：三击开始录音；录音中双击暂停 / 继续，三击结束并上传。原有的 HOME 键、网页按钮、倾斜翻页都保持不变，敲击只是多一种方式。</div>
+        <div class="kv" id="tapInfo"></div>
+      </section>
     </div>
 
     <div class="col">
@@ -213,7 +230,7 @@ footer{margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between
   </div>
 
   <footer>
-    <span>会议记忆 · HoloCubic 录音端 · v1.0.0</span>
+    <span>会议记忆 · HoloCubic 录音端 · v1.1.1</span>
     <span>Lua + LVGL + Host ABI 流式上传 · 320 × 240</span>
   </footer>
 </main>
@@ -269,8 +286,16 @@ async function api(path, body){
   return data;
 }
 
-function configFields(){
+function tapFields(){
   return {
+    tap_enabled: $('tap_enabled').checked,
+    tap_threshold_mg: Math.round((parseFloat($('tap_threshold_g').value) || 0.015) * 1000),
+    tap_window_ms: Math.round(parseFloat($('tap_window_ms').value) || 1800),
+    tap_settle_ms: Math.round(parseFloat($('tap_settle_ms').value) || 400)
+  };
+}
+function configFields(){
+  return Object.assign({
     server: $('server').value.trim(),
     fallback_server: $('fallback_server').value.trim(),
     username: $('username').value.trim(),
@@ -281,7 +306,7 @@ function configFields(){
     template: $('template').value,
     title: $('title').value.trim(),
     voiceprint_name: $('voiceprint_name').value.trim()
-  };
+  }, tapFields());
 }
 function applyConfigFromState(force){
   if(!S) return;
@@ -294,6 +319,11 @@ function applyConfigFromState(force){
     $('ca_pem').value = S.ca_pem || '';
     $('title').value = S.title || '';
     if(document.activeElement !== $('voiceprint_name')) $('voiceprint_name').value = S.voiceprint_name || '';
+    const tap = S.tap || {};
+    $('tap_enabled').checked = !!tap.enabled;
+    if(document.activeElement !== $('tap_threshold_g')) $('tap_threshold_g').value = ((tap.threshold_mg || 15) / 1000).toFixed(3);
+    if(document.activeElement !== $('tap_window_ms')) $('tap_window_ms').value = tap.window_ms || 1800;
+    if(document.activeElement !== $('tap_settle_ms')) $('tap_settle_ms').value = tap.settle_ms || 400;
     formLoaded = true;
   } else {
     // 保持用户正在编辑的字段，只同步未触碰且未聚焦的字段
@@ -375,6 +405,34 @@ function render(){
   if(rec.state === 'paused' && !voiceRec) hint = '已暂停：点击“继续”或短按设备 HOME 恢复录音；长按 HOME 结束并上传。';
   if(voiceRec) hint = '声纹样本录音中：请照读上方文本，点击“停止录制”后再上传登记；也可在设备上短按 HOME 停止。';
   setNotice('recHint', hint, '');
+
+  // 敲击手势
+  const tap = S.tap || {};
+  const tapBase = '开启后：三击开始录音；录音中双击暂停 / 继续，三击结束并上传。原有的 HOME 键、网页按钮、倾斜翻页都保持不变，敲击只是多一种方式。';
+  if(tap.calibrating){
+    setNotice('tapHint', '标定中：请在设备上连续敲击 3 下（剩余约 ' + Math.ceil((tap.calib_remaining_ms || 0) / 1000) + ' 秒）', 'warn');
+    setMsg('tapMsg', '正在采集敲击样本…', '');
+  } else if(tap.calib_done && tap.calib_suggestion_mg){
+    if($('tapMsg').dataset.calib !== String(tap.calib_suggestion_mg)){
+      $('tapMsg').dataset.calib = String(tap.calib_suggestion_mg);
+      setMsg('tapMsg', `标定完成：${tap.calib_count} 次敲击，峰值 ${(tap.calib_min_peak || 0).toFixed(3)}–${(tap.calib_max_peak || 0).toFixed(3)} g，阈值已设为 ${(tap.calib_suggestion_mg / 1000).toFixed(3)} g`, 'ok');
+      if(document.activeElement !== $('tap_threshold_g')) $('tap_threshold_g').value = (tap.calib_suggestion_mg / 1000).toFixed(3);
+    }
+    setNotice('tapHint', tapBase, '');
+  } else if(tap.calib_error){
+    setMsg('tapMsg', '标定失败：' + tap.calib_error, 'err');
+    setNotice('tapHint', tapBase, '');
+  } else {
+    setNotice('tapHint', tapBase, '');
+  }
+  $('tapInfo').innerHTML = `<span>手势</span><b>${tap.enabled ? '已启用' : '未启用'}</b>`
+    + `<span>阈值</span><b>${((tap.threshold_mg || 15) / 1000).toFixed(3)} g</b>`
+    + `<span>当前计数</span><b>${tap.taps || 0} / 3</b>`
+    + `<span>采集方式</span><b>${tap.raw_available ? '加速度冲击' : '姿态角兼容模式'}</b>`
+    + `<span>IMU 采样</span><b>${tap.samples || 0}</b>`
+    + `<span>当前合加速度 / 基线</span><b>${(tap.mag || 0).toFixed(3)} g / ${(tap.baseline || 0).toFixed(3)} g</b>`
+    + `<span>最近 5 秒最大冲击</span><b>${(tap.peak_impulse || 0).toFixed(3)} g（噪声 ${(tap.noise || 0).toFixed(3)} g）</b>`
+    + `<span>启用以来最大冲击</span><b>${(tap.max_impulse || 0).toFixed(3)} g</b>`;
 
   let jobHtml = `<span>设备状态</span><b>${esc(rec.state === 'idle' ? '空闲' : rec.state === 'recording' ? '录音中' : '已暂停')}</b>`;
   jobHtml += `<span>录音设备</span><b>${esc((S.audio_device && S.audio_device.label) || '内置麦克风')}</b>`;
@@ -527,10 +585,28 @@ async function postAndRefresh(path, body, msgEl, okText){
 }
 
 // 表单事件
-for(const id of ['server','fallback_server','username','ca_pem','title','voiceprint_name']){
+for(const id of ['server','fallback_server','username','ca_pem','title','voiceprint_name','tap_threshold_g','tap_window_ms','tap_settle_ms']){
   const el = $(id);
   if(el) el.addEventListener('input', () => { formDirty = true; el.dataset.touched = '1'; });
 }
+async function saveTapSettings(okText){
+  const data = await api('api/config', tapFields());
+  if(data && data.token) token = data.token;
+  if(data && data.recorder){ S = data; formDirty = false; render(); }
+  if(data && data.ok === false){
+    setMsg('tapMsg', data.error || data.message || '保存失败', 'err');
+  } else if(okText){
+    setMsg('tapMsg', okText, 'ok');
+  }
+  return data;
+}
+$('tap_enabled').addEventListener('change', async () => {
+  formDirty = true;
+  await saveTapSettings($('tap_enabled').checked ? '已启用敲击手势' : '已关闭敲击手势');
+});
+$('btnTapSave').addEventListener('click', async () => {
+  await saveTapSettings('敲击设置已保存');
+});
 $('remember').addEventListener('change', () => { formDirty = true; });
 $('trust_self_signed').addEventListener('change', () => { formDirty = true; $('caWrap').classList.toggle('hidden', !$('trust_self_signed').checked); });
 $('project').addEventListener('change', async () => {
@@ -563,6 +639,12 @@ $('btnSyncWorkspace').addEventListener('click', async () => {
   await postAndRefresh('api/workspace/refresh', {}, 'workspaceMsg', '已刷新项目与模板');
 });
 $('btnRefresh').addEventListener('click', () => refresh(false));
+$('btnTapCalibrate').addEventListener('click', async () => {
+  // 先保存开关与参数，再让设备进入标定状态
+  await api('api/config', tapFields());
+  const data = await postAndRefresh('api/tap/calibrate', {}, 'tapMsg', '标定中：请立即连续敲击 3 下');
+  if(data && data.ok) setMsg('tapMsg', '标定中：请立即在设备上连续敲击 3 下', 'warn');
+});
 
 $('btnRecStart').addEventListener('click', async () => {
   // 先保存标题等项目配置，避免输入框里的内容未写入设备

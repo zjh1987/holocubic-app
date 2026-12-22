@@ -168,6 +168,13 @@ function Web.new(APP, Cfg)
       voiceprint_name = cfg.voiceprint_name or "",
       passage = passage,
       audio_device = (app.audio_device and app:audio_device()) or { kind = "internal", label = "内置麦克风" },
+      tap = (app.tap_state and app:tap_state()) or {
+        enabled = cfg.tap_enabled == true,
+        threshold_mg = tonumber(cfg.tap_threshold_mg) or 15,
+        window_ms = tonumber(cfg.tap_window_ms) or 1800,
+        settle_ms = tonumber(cfg.tap_settle_ms) or 400,
+        calibrating = false,
+      },
       recorder = {
         state = rec.state,
         mode = rec.mode,
@@ -298,6 +305,10 @@ function Web.new(APP, Cfg)
         template = doc.template,
         title = doc.title,
         voiceprint_name = doc.voiceprint_name,
+        tap_enabled = doc.tap_enabled,
+        tap_threshold_mg = doc.tap_threshold_mg,
+        tap_window_ms = doc.tap_window_ms,
+        tap_settle_ms = doc.tap_settle_ms,
       })
       if type(doc.project) == "string" and doc.project ~= "" then
         self.app.api:select_project(doc.project)
@@ -428,6 +439,13 @@ function Web.new(APP, Cfg)
       if not doc then return fail(err, "400 Bad Request") end
       self.app.ble:forget()
       return response(self:snapshot({ ok = true, message = "已忘记外置拾音器" }))
+    end)
+
+    route(POST, self.base .. "/api/tap/calibrate", function(req)
+      local doc, err = parse_doc(req, true)
+      if not doc then return fail(err, "400 Bad Request") end
+      local ok, msg = self.app:start_tap_calibration()
+      return response(self:snapshot({ ok = ok, message = ok and "标定中：请连续敲击 3 下" or tostring(msg or "无法开始标定") }))
     end)
 
     route(POST, self.base .. "/api/voiceprint/start", function(req)

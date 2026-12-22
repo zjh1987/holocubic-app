@@ -19,6 +19,10 @@ local DEFAULTS = {
   bt_addr_type = 0,
   bt_paired = false,
   voiceprint_name = "",
+  tap_enabled = false,
+  tap_threshold_mg = 15,
+  tap_window_ms = 1800,
+  tap_settle_ms = 400,
 }
 
 local FIELD_TYPES = {
@@ -39,6 +43,10 @@ local FIELD_TYPES = {
   bt_addr_type = "number",
   bt_paired = "boolean",
   voiceprint_name = "string",
+  tap_enabled = "boolean",
+  tap_threshold_mg = "number",
+  tap_window_ms = "number",
+  tap_settle_ms = "number",
 }
 
 local function encode_json(value)
@@ -173,6 +181,9 @@ function C.new(dir)
     self.fallback_server = C.normalize_url(self.fallback_server)
     if self.audio_source ~= "ble" then self.audio_source = "internal" end
     if self.bt_addr_type ~= 0 and self.bt_addr_type ~= 1 then self.bt_addr_type = 0 end
+    self.tap_threshold_mg = math.max(8, math.min(2000, math.floor(tonumber(self.tap_threshold_mg) or 15)))
+    self.tap_window_ms = math.max(600, math.min(4000, math.floor(tonumber(self.tap_window_ms) or 1800)))
+    self.tap_settle_ms = math.max(200, math.min(1200, math.floor(tonumber(self.tap_settle_ms) or 400)))
     return self
   end
 
@@ -204,6 +215,13 @@ function C.new(dir)
       local v = doc[key]
       if type(v) == "boolean" then self[key] = v end
     end
+    local function num(key, min, max)
+      local v = tonumber(doc[key])
+      if v then
+        if v < min then v = min elseif v > max then v = max end
+        self[key] = math.floor(v)
+      end
+    end
     str("server", 512); self.server = C.normalize_url(self.server)
     if self.server == "" then self.server = DEFAULTS.server end
     str("fallback_server", 512); self.fallback_server = C.normalize_url(self.fallback_server)
@@ -217,6 +235,10 @@ function C.new(dir)
     str("voiceprint_name", 64)
     str("audio_source", 16)
     if self.audio_source ~= "internal" and self.audio_source ~= "ble" then self.audio_source = "internal" end
+    bool("tap_enabled")
+    num("tap_threshold_mg", 8, 2000)
+    num("tap_window_ms", 600, 4000)
+    num("tap_settle_ms", 200, 1200)
   end
 
   return cfg

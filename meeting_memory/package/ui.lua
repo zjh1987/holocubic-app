@@ -258,7 +258,7 @@ function UI.new(APP, Cfg, BleMod)
       self.live.level = make_box(U.body, 60, 106, 1, 5, COLORS.orange, 2)
       make_label(U.body, "请照网页上的朗读文本自然朗读", small, COLORS.text, 0, 118, 320, ALIGN_CENTER, LONG_DOT)
       make_label(U.body, "在网页端点“停止并上传样本”", small, COLORS.muted, 0, 136, 320, ALIGN_CENTER, LONG_DOT)
-      make_hint("短按 HOME 停止声纹样本")
+      make_hint(cfg.tap_enabled and "短按HOME或三击 停止声纹样本" or "短按 HOME 停止声纹样本")
       return
     end
 
@@ -281,7 +281,11 @@ function UI.new(APP, Cfg, BleMod)
       end
       self.live.strip = make_label(U.body, strip_text, self:small_for(strip_text), strip_color, 0, 122, 310, ALIGN_CENTER, LONG_DOT)
       make_device_badge(143)
-      make_hint(paused and "短按HOME继续 · 长按HOME结束并上传" or "短按HOME暂停 · 长按HOME结束并上传")
+      if cfg.tap_enabled then
+        make_hint(paused and "HOME短按继续/长按结束 · 双击继续 三击结束" or "HOME短按暂停/长按结束 · 双击暂停 三击结束")
+      else
+        make_hint(paused and "短按HOME继续 · 长按HOME结束并上传" or "短按HOME暂停 · 长按HOME结束并上传")
+      end
       return
     end
 
@@ -314,7 +318,7 @@ function UI.new(APP, Cfg, BleMod)
       make_label(U.body, trunc_text(title_line, 76), self:small_for(title_line), COLORS.muted, 0, 64, 310, ALIGN_CENTER, LONG_DOT)
     end
     make_box(U.body, 72, 84, 176, 32, COLORS.blue, 10)
-    make_label(U.body, "按 HOME 开始录音", self.fonts.ui, 0xFFFFFF, 0, 90, 320, ALIGN_CENTER, LONG_DOT)
+    make_label(U.body, cfg.tap_enabled and "按 HOME 或三击开始" or "按 HOME 开始录音", self.fonts.ui, 0xFFFFFF, 0, 90, 320, ALIGN_CENTER, LONG_DOT)
 
     local strip_text, strip_color, strip_kind, strip_progress = nil, COLORS.muted, "text", nil
     local upload = app.upload
@@ -459,6 +463,7 @@ function UI.new(APP, Cfg, BleMod)
       tostring(#(app.pending or {})), tostring(app.pending_index or 1),
       tostring(app.cfg.project), tostring(app.cfg.template), tostring(app.cfg.title),
       tostring(app.cfg.voiceprint_name),
+      app.cfg.tap_enabled and "1" or "0",
       app.api:template_label(),
       app.login_busy and "1" or "0",
       (app.audio_device and app.audio_device().label) or "内置麦克风",

@@ -2,7 +2,7 @@
 -- 参考 meeting-memory Windows 客户端：登录、项目/模板、16 kHz WAV 录音（暂停/继续）、
 -- 自动上传、处理状态跟踪、待上传重试、崩溃恢复、BLE 外置拾音器管理、声纹登记与 Web 配置页。
 local APP_KEY = "APP_MEETING_MEMORY"
-local VERSION = "1.0.0"
+local VERSION = "1.1.1"
 local TILT_HOLD_MS = 1000 -- 倾斜需持续保持 1 秒才切换标签
 
 local old = rawget(_G, APP_KEY)
@@ -24,6 +24,7 @@ local Cfg = dofile(DIR .. "config.lua")
 local ApiMod = dofile(DIR .. "api.lua")
 local RecMod = dofile(DIR .. "recorder.lua")
 local BleMod = dofile(DIR .. "bluetooth.lua")
+local GestureMod = dofile(DIR .. "gesture.lua")
 
 local function now_ms()
   if millis then
@@ -89,6 +90,8 @@ local APP = {
 APP.api = ApiMod.new(APP, Cfg)
 APP.rec = RecMod.new(APP, Cfg)
 APP.ble = BleMod.new(APP, Cfg)
+APP.gesture_mod = GestureMod.new(APP)
+APP.gesture_mod.on_taps = function(count) APP:on_tap_gesture(count) end
 APP.pending = APP.rec:scan_pending()
 _G[APP_KEY] = APP
 
@@ -182,6 +185,22 @@ end
 function APP:save_config(doc)
   self.cfg:apply(doc or {})
   self.cfg:save()
+  -- 手动改了敲击参数后，清掉上一次标定结果，避免网页显示过期建议
+  if doc and (doc.tap_threshold_mg ~= nil or doc.tap_window_ms ~= nil or doc.tap_settle_ms ~= nil) then
+    if self.gesture_mod and not self.gesture_mod.calib.active then
+      self.gesture_mod.calib = { active = false }
+    end
+  end
+  -- 关闭敲击手势时：停止检测、取消标定，并清掉屏幕上遗留的敲击提示
+  if not self.cfg.tap_enabled and self.gesture_mod then
+    self.gesture_mod.calib = { active = false }
+    self.gesture_mod:reset()
+    local text = tostring(self.status_message or "")
+    if text:find("敲击") or text:find("三击") or text:find("双击") or text:find("标定") then
+      self.status_message = ""
+      self.status_kind = "muted"
+    end
+  end
   if self.ui then self.ui:mark_dirty() end
   return true
 end
@@ -833,7 +852,101 @@ end
 
 function APP:ui_tick()
   if not self.running then return end
+  if self.gesture_mod then self.gesture_mod:update(now_ms()) end
   if self.ui then self.ui:tick() end
+end
+
+-- ---------- 敲击手势（后台开关，作为 HOME/网页之外的第三种方式） ----------
+-- 三击：空闲时开始录音；录音中结束并上传；声纹录音中结束样本。
+-- 双击：录音中暂停，暂停中继续。
+function APP:on_tap_gesture(count)
+  count = tonumber(count) or 0
+  if not self.running or not self.cfg.tap_enabled then return end
+  if count < 2 then
+    if not self.rec:is_active() and self.voice.state ~= "recording" then
+      self:set_status("敲击 1 下 · 再敲两下开始录音", "muted")
+    end
+    return
+  end
+  if self.upload_active then
+    self:set_status("正在上传，敲击已忽略", "warn")
+    return
+  end
+  if self.rec:is_active() then
+    if self.rec.mode == "voiceprint" then
+      if count >= 3 then
+        self:set_status("敲击：结束声纹样本", "info")
+        self:stop_voice_recording()
+      end
+      return
+    end
+    if count >= 3 then
+      self:finish_recording_and_upload()
+    else
+      self:toggle_pause()
+    end
+    return
+  end
+  if self.voice.state == "recording" then
+    if count >= 3 then self:stop_voice_recording() end
+    return
+  end
+  if count >= 3 then
+    if self.page ~= 1 then self:set_page(1) end
+    if self:start_recording() then
+      self:set_status("敲击：开始录音", "ok")
+    end
+  else
+    self:set_status("已识别 2 下 · 再敲 1 下开始录音", "info")
+  end
+end
+
+function APP:tap_is_idle()
+  return not self.rec:is_active() and self.voice.state ~= "recording" and not self.upload_active
+end
+
+function APP:start_tap_calibration()
+  if not self.gesture_mod then return false, "手势模块不可用" end
+  if not self.gesture_mod:start_calibration(12000) then return false, "无法开始标定" end
+  -- 未启用敲击时只在网页显示标定进度，小电视屏幕不出现敲击提示
+  if self.cfg.tap_enabled then
+    self:set_status("敲击标定中：请连续敲击 3 下", "info")
+  end
+  self:mark_dirty()
+  return true
+end
+
+function APP:on_tap_calibration_failed(msg)
+  if self.cfg.tap_enabled then
+    self:set_status("敲击标定失败：" .. tostring(msg or "未检测到敲击"), "warn")
+  end
+  self:mark_dirty()
+end
+
+function APP:apply_tap_calibration(mg, max_gap)
+  mg = tonumber(mg)
+  if not mg then return end
+  self.cfg.tap_threshold_mg = math.max(8, math.min(2000, math.floor(mg)))
+  -- 根据实际敲击节奏调整结算静默与计数窗口，避免三击被提前判成双击或超时
+  max_gap = tonumber(max_gap)
+  if max_gap and max_gap >= 120 then
+    local settle = math.floor(max_gap + 180)
+    if settle < 300 then settle = 300 elseif settle > 1000 then settle = 1000 end
+    local window = math.floor(max_gap * 3 + 500)
+    if window < 1200 then window = 1200 elseif window > 3000 then window = 3000 end
+    self.cfg.tap_settle_ms = settle
+    self.cfg.tap_window_ms = window
+  end
+  self.cfg:save()
+  if self.cfg.tap_enabled then
+    self:set_status(string.format("敲击标定完成，阈值 %.2f g", self.cfg.tap_threshold_mg / 1000), "ok")
+  end
+  self:mark_dirty()
+end
+
+function APP:tap_state()
+  if not self.gesture_mod then return nil end
+  return self.gesture_mod:snapshot()
 end
 
 -- ---------- 倾斜手势翻页 ----------
@@ -847,6 +960,14 @@ function APP:_on_imu_sample(roll, pitch)
 
   local g = self.gesture
   local now = now_ms()
+  -- 刚识别到敲击时屏蔽倾斜翻页，避免敲击带动机身晃动误切标签。
+  if self.gesture_mod and self.gesture_mod:blocking_tilt(now) then
+    g.neutral_since = nil
+    g.candidate = nil
+    g.armed = false
+    g.last_ms = now
+    return
+  end
   if g.last_ms and elapsed(now, g.last_ms) > 1500 then
     g.neutral_since = nil
     g.candidate = nil
@@ -900,7 +1021,9 @@ function APP:bind_imu()
   if not (app and app.on) then return end
   local ok = pcall(function()
     app.on("imu", function(_, roll, pitch)
-      if self.running then self:_on_imu_sample(roll, pitch) end
+      if not self.running then return end
+      if self.gesture_mod then self.gesture_mod:on_imu(roll, pitch) end
+      self:_on_imu_sample(roll, pitch)
     end)
   end)
   self.imu_bound = ok
