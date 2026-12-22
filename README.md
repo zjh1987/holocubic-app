@@ -7,6 +7,7 @@ HoloCubic 小电视应用合集，使用 Lua + LVGL 开发，遵循 [clocteck/ho
 | 应用 | 目录 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | 一键关机 / Power Off | [`power_off/`](power_off/) | v1.0.1 | 短按 HOME 关闭指示灯并进入 ESP32-S3 深睡，屏幕与指示灯熄灭后可安全拔掉 USB-C 电源线 |
+| 会议记忆 / Meeting Memory | [`meeting_memory/`](meeting_memory/) | v1.0.0 | 参考会议记忆 Windows 客户端的 HoloCubic 录音端：登录、项目/模板、16 kHz WAV 录音、流式上传、状态跟踪、待上传重试、崩溃恢复、BLE 外置拾音器管理、声纹登记与 Web 配置页 |
 
 ## 仓库结构
 
@@ -45,7 +46,7 @@ HoloCubic 小电视应用合集，使用 Lua + LVGL 开发，遵循 [clocteck/ho
     └── cubic_power.so
 ```
 
-也可以使用设备上的 DevTools / 文件管理服务逐个上传文件。
+会议记忆同样按 `package/` 内容安装到 `/sd/apps/meeting_memory/`，启动后通过浏览器访问 `http://<设备IP>/meeting_memory/` 完成服务器、账号、蓝牙拾音器与声纹等配置。也可以使用设备上的 DevTools / 文件管理服务逐个上传文件。
 
 ## 开发说明
 
@@ -62,3 +63,4 @@ HoloCubic 小电视应用合集，使用 Lua + LVGL 开发，遵循 [clocteck/ho
 - 本仓库中的 Lua/C 代码采用 [MIT License](LICENSE)。
 - 字体文件由 Noto Sans SC 精简生成，遵循 SIL Open Font License 1.1，详见各应用包内的 `FONT-LICENSE.txt`。
 - `power_off/src/cubic_power.c` 中的深睡寄存器序列移植自 ESP-IDF v5.3.2（Apache-2.0），文件头保留来源说明。
+- `meeting_memory/src/module_abi.h` 来自官方应用仓库 [clocteck/holocubic-apps](https://github.com/clocteck/holocubic-apps) 的 Host ABI 定义。

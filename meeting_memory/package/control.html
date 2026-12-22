@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会议记忆 · HoloCubic 录音端</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#060a12;--panel:#0c1422;--panel2:#101b2e;--line:#1c2d45;--line2:#162337;
+  --text:#eef4ff;--muted:#93a4bd;--dim:#66758c;
+  --blue:#2f8cff;--blue-soft:#8fc2ff;--green:#35d07f;--red:#ff5d55;--orange:#ffa53d;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:radial-gradient(110% 70% at 50% -10%,#112746 0%,#07101d 42%,var(--bg) 100%);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit}
+a{color:var(--blue-soft);text-underline-offset:3px}
+.page{width:min(1040px,calc(100% - 28px));margin:0 auto;padding:20px 0 36px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(135deg,rgba(16,28,48,.96),rgba(8,13,23,.96));box-shadow:0 22px 55px rgba(0,0,0,.45)}
+.logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,#2f8cff,#1257c9);display:grid;place-items:center;font-weight:800;font-size:18px;box-shadow:0 0 22px rgba(47,140,255,.35)}
+.brand h1{margin:0;font-size:20px;line-height:1.2;letter-spacing:.01em}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;background:#0a1321;font-size:12px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--green);box-shadow:0 0 10px rgba(53,208,127,.7)}
+.dot.warn{background:var(--orange)}
+.dot.err{background:var(--red)}
+.grid{display:grid;grid-template-columns:1.08fr .92fr;gap:14px;margin-top:14px}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{border:1px solid var(--line2);border-radius:var(--radius);background:linear-gradient(160deg,rgba(16,26,44,.94),rgba(9,15,26,.94));padding:16px;min-width:0}
+.card h2{margin:0 0 12px;font-size:15px;letter-spacing:.02em;color:var(--blue-soft);display:flex;align-items:center;gap:8px}
+.card h2 .tag{font-size:11px;color:var(--muted);font-weight:500;border:1px solid var(--line);padding:1px 7px;border-radius:99px}
+label.field{display:block;margin:0 0 10px}
+label.field span{display:block;margin-bottom:4px;color:var(--muted);font-size:12px}
+input[type=text],input[type=password],select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:#08111e;color:var(--text);padding:8px 10px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,140,255,.14)}
+textarea{resize:vertical;min-height:74px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.field{flex:1;min-width:140px}
+.checks{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px}
+.check{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;cursor:pointer}
+.check input{accent-color:var(--blue);width:15px;height:15px}
+button{border:1px solid var(--line);border-radius:10px;background:#101d32;color:var(--text);padding:8px 13px;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s;font-weight:600;font-size:13px}
+button:hover{background:#152744;border-color:#29456b}
+button.primary{background:var(--blue);border-color:var(--blue);color:#041326}
+button.primary:hover{background:#4b9dff}
+button.good{background:#123b2a;border-color:#1e6d4b;color:#7af0b5}
+button.danger{background:#3a1618;border-color:#6c2529;color:#ff9c96}
+button.small{padding:4px 9px;font-size:12px;border-radius:8px;font-weight:500}
+button:disabled{opacity:.42;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg{margin-left:auto;color:var(--muted);font-size:12px;text-align:right;max-width:60%}
+.msg.ok{color:var(--green)}.msg.err{color:var(--red)}.msg.warn{color:var(--orange)}
+.hr{height:1px;background:var(--line2);margin:12px 0}
+.rec-status{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.state{font-weight:800;font-size:14px}
+.state.rec{color:var(--red)}
+.state.pause{color:var(--orange)}
+.state.voice{color:var(--orange)}
+.timer{font:700 34px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.02em}
+.timer.small{font-size:20px}
+.level{height:7px;border-radius:99px;background:#15243a;overflow:hidden;margin:6px 0 12px}
+.level > i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#2f8cff,#6fe3ff);transition:width .15s}
+.bar{height:6px;border-radius:99px;background:#15243a;overflow:hidden;margin:6px 0}
+.bar > i{display:block;height:100%;width:0;border-radius:99px;background:var(--blue);transition:width .2s}
+.bar.green > i{background:var(--green)}
+.bar.red > i{background:var(--red)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px;color:var(--muted);margin:8px 0}
+.kv b{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.notice{margin:10px 0 0;padding:9px 11px;border-left:2px solid var(--blue);border-radius:0 8px 8px 0;background:rgba(47,140,255,.07);color:var(--muted);font-size:12px;line-height:1.65}
+.notice.warn{border-left-color:var(--orange);background:rgba(255,165,61,.08)}
+.notice.err{border-left-color:var(--red);background:rgba(255,93,85,.08);color:#ffb3ad}
+.notice.ok{border-left-color:var(--green);background:rgba(53,208,127,.07);color:#9debc6}
+.list{display:flex;flex-direction:column;gap:7px;max-height:290px;overflow:auto;padding-right:2px}
+.item{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line2);border-radius:11px;background:#0a1424;min-width:0}
+.item .main{flex:1;min-width:0}
+.item .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .sub{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.item .sub.err{color:var(--red)}
+.item .rssi{font-family:ui-monospace,Consolas,monospace;color:var(--muted);font-size:11.5px;white-space:nowrap}
+.empty{color:var(--dim);border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;font-size:12.5px}
+.passage{border:1px solid var(--line2);border-radius:11px;background:#08111e;padding:10px 12px;color:#cdd9eb;font-size:13px;line-height:1.8;max-height:150px;overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:11px;color:var(--muted);border:1px solid var(--line2);border-radius:99px;padding:2px 8px}
+.hidden{display:none!important}
+footer{margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--dim);font-size:11.5px;padding:0 4px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.msg{max-width:100%;text-align:left;margin-left:0}}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div class="logo">会</div>
+    <div class="brand">
+      <h1>会议记忆 <span style="color:var(--muted);font-weight:500;font-size:13px">· HoloCubic 录音端</span></h1>
+      <p id="webUrl">正在读取设备地址…</p>
+    </div>
+    <div class="spacer"></div>
+    <span class="pill" id="pillLogin"><i class="dot" id="dotLogin"></i><span id="loginText">读取中…</span></span>
+    <span class="pill" id="pillRec"><i class="dot" id="dotRec"></i><span id="recTop">空闲</span></span>
+    <button class="small" id="btnRefresh">刷新状态</button>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <h2>服务器与账号 <span class="tag" id="acctTag">未登录</span></h2>
+        <div class="row">
+          <label class="field" style="flex:2"><span>内网 / 主服务器地址</span><input type="text" id="server" placeholder="http://192.168.110.14:8000" autocomplete="off"></label>
+          <label class="field"><span>外网 / 备用地址（可选）</span><input type="text" id="fallback_server" placeholder="https://example.com" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>账号</span><input type="text" id="username" placeholder="admin" autocomplete="username"></label>
+          <label class="field"><span>密码（不保存，仅登录时使用）</span><input type="password" id="password" placeholder="输入密码" autocomplete="current-password"></label>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="remember"> 记住登录状态（在设备上保存 7 天会话 Cookie，不保存密码）</label>
+          <label class="check"><input type="checkbox" id="trust_self_signed"> 信任自签 HTTPS 证书（需要在下方粘贴服务器证书 PEM）</label>
+        </div>
+        <label class="field hidden" id="caWrap"><span>服务器证书 PEM（自签 HTTPS 时填写）</span><textarea id="ca_pem" placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----" spellcheck="false"></textarea></label>
+        <div class="actions">
+          <button class="primary" id="btnLogin">保存并登录</button>
+          <button id="btnSave">仅保存配置</button>
+          <button class="good hidden" id="btnLogout">退出登录</button>
+          <span class="msg" id="loginMsg"></span>
+        </div>
+        <div class="hr"></div>
+        <div class="row">
+          <label class="field"><span>项目</span><select id="project"></select></label>
+          <label class="field"><span>纪要模板</span><select id="template"></select></label>
+          <label class="field"><span>会议标题（留空自动命名）</span><input type="text" id="title" placeholder="可留空，由服务器自动生成" maxlength="60"></label>
+        </div>
+        <div class="actions"><button class="small" id="btnSyncWorkspace">刷新项目与模板</button><span class="msg" id="workspaceMsg"></span></div>
+        <div class="kv" id="accountInfo"></div>
+      </section>
+
+      <section class="card">
+        <h2>录音控制 <span class="tag">内置麦克风 · 16 kHz 单声道 WAV</span></h2>
+        <div class="rec-status">
+          <span class="state" id="recState">空闲</span>
+          <span class="timer" id="recTimer">00:00</span>
+          <span class="pill" id="recModePill">会议录音</span>
+        </div>
+        <div class="level"><i id="recLevel"></i></div>
+        <div class="actions">
+          <button class="primary" id="btnRecStart">开始录音</button>
+          <button id="btnRecPause">暂停</button>
+          <button id="btnRecResume">继续</button>
+          <button class="danger" id="btnRecStop">结束并上传</button>
+          <span class="msg" id="recMsg"></span>
+        </div>
+        <div class="notice" id="recHint">登录并选择项目后，点击“开始录音”；录音保存在设备 SD 卡，结束后自动上传到会议记忆服务器。</div>
+        <div class="hr"></div>
+        <div class="kv" id="jobInfo"></div>
+        <div class="bar hidden" id="uploadBar"><i id="uploadFill"></i></div>
+        <div class="bar hidden" id="procBar"><i id="procFill"></i></div>
+        <div class="notice hidden" id="jobNotice"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>蓝牙外置拾音器 <span class="tag">BLE 扫描 / 配对 / 连接</span></h2>
+        <div class="kv" id="bleInfo"></div>
+        <div class="actions">
+          <button class="primary" id="btnBleScan">扫描附近蓝牙设备</button>
+          <button id="btnBleDisconnect">断开连接</button>
+          <button class="danger" id="btnBleForget">忘记已保存设备</button>
+          <span class="msg" id="bleMsg"></span>
+        </div>
+        <div class="notice warn">HoloCubic 的 ESP32-S3 仅支持 BLE，不支持经典蓝牙音频（A2DP/HFP），当前固件也未提供 BLE 音频采样接口。本页用于外置拾音器的扫描、连接、配对/绑定与自动重连管理；会议录音仍使用小电视内置麦克风。已保存/已配对的设备会在应用启动及意外断开后自动重连（失败会定时重试）；手动点击“断开连接”会暂停自动重连，再次手动连接即可恢复。后续接入 BLE 音频协议后即可直接采集外置拾音器。</div>
+        <div class="hr"></div>
+        <div class="list" id="bleList"><div class="empty">点击“扫描附近蓝牙设备”查找外置拾音器</div></div>
+      </section>
+
+      <section class="card">
+        <h2>待上传录音 <span class="tag" id="pendingTag">0 条</span></h2>
+        <div class="actions" style="margin-bottom:10px">
+          <button class="small" id="btnRetryOldest">重试最旧一条</button>
+          <span class="msg" id="pendingMsg"></span>
+        </div>
+        <div class="list" id="pendingList"><div class="empty">暂无待上传录音</div></div>
+        <div class="notice">录音先保存在 SD 卡；上传成功后自动删除，失败会保留在这里，可手动重试并每 30 秒自动重试。上传过程不会把整段录音读入内存。</div>
+      </section>
+
+      <section class="card">
+        <h2>声纹登记 <span class="tag">照读文本 · 录制样本 · 上传 /api/speakers</span></h2>
+        <div class="row">
+          <label class="field"><span>声纹姓名</span><input type="text" id="voiceprint_name" placeholder="例如：张敏" maxlength="40"></label>
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <label class="field" style="margin-bottom:0"><span>朗读文本</span></label>
+        </div>
+        <div class="passage" id="passage">登录后加载朗读文本…</div>
+        <div class="rec-status" style="margin-top:10px">
+          <span class="state" id="voiceState">未录制</span>
+          <span class="timer small" id="voiceTimer">00:00</span>
+        </div>
+        <div class="level"><i id="voiceLevel"></i></div>
+        <div class="actions">
+          <button class="primary" id="btnVoiceStart">开始录制样本</button>
+          <button id="btnVoiceStop">停止录制</button>
+          <button class="good" id="btnVoiceUpload">上传登记</button>
+          <button class="danger" id="btnVoiceDiscard">丢弃样本</button>
+          <span class="msg" id="voiceMsg"></span>
+        </div>
+        <div class="notice" id="voiceNotice">建议每段 5–30 秒，只有一个人说话，尽量无背景音乐；录 2–3 段效果更好。录制结束后点击“上传登记”。</div>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span>会议记忆 · HoloCubic 录音端 · v1.0.0</span>
+    <span>Lua + LVGL + Host ABI 流式上传 · 320 × 240</span>
+  </footer>
+</main>
+<script>
+let S = null;
+let token = "";
+let formLoaded = false;
+let formDirty = false;
+let lastMessageTimer = null;
+const FALLBACK_PASSAGE = "在清晨的阳光下，我们沿着河边慢慢走着，聊起最近的工作和生活。天气不冷不热，远处传来孩子们的笑声，大家的心情都很轻松。声音是每个人独有的名片。无论是会议室里的讨论，还是电话中的问候，熟悉的声音总能让人立刻想起对方。现在，请用平时说话的语速和音量，把这段话自然、完整、清楚地读一遍。";
+
+const $ = id => document.getElementById(id);
+const asArr = v => {
+  if(Array.isArray(v)) return v;
+  if(v && typeof v === 'object'){
+    const keys = Object.keys(v).filter(k => /^\d+$/.test(k)).sort((a,b) => Number(a) - Number(b));
+    return keys.map(k => v[k]);
+  }
+  return [];
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtTime = sec => {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h > 0 ? `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+};
+function setMsg(id, text, kind){
+  const el = $(id); if(!el) return;
+  el.textContent = text || '';
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+}
+function setNotice(id, text, kind){
+  const el = $(id); if(!el) return;
+  el.textContent = text || '';
+  el.className = 'notice' + (kind ? ' ' + kind : '');
+}
+function showMsg(text, kind){ setMsg('recMsg', text, kind); }
+function flash(text, kind){
+  const el = $('jobNotice');
+  if(!text){ el.classList.add('hidden'); return; }
+  el.textContent = text; el.className = 'notice ' + (kind || ''); el.classList.remove('hidden');
+}
+
+async function api(path, body){
+  const res = await fetch(path, {
+    method:'POST', cache:'no-store',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({token}, body || {}))
+  });
+  let data = null;
+  try { data = await res.json(); } catch(e) {}
+  if(data === null) data = {ok:false, error:'服务器返回了无法识别的内容'};
+  return data;
+}
+
+function configFields(){
+  return {
+    server: $('server').value.trim(),
+    fallback_server: $('fallback_server').value.trim(),
+    username: $('username').value.trim(),
+    remember: $('remember').checked,
+    trust_self_signed: $('trust_self_signed').checked,
+    ca_pem: $('ca_pem').value.trim(),
+    project: $('project').value,
+    template: $('template').value,
+    title: $('title').value.trim(),
+    voiceprint_name: $('voiceprint_name').value.trim()
+  };
+}
+function applyConfigFromState(force){
+  if(!S) return;
+  if(!formLoaded || force || !formDirty){
+    $('server').value = S.server || '';
+    $('fallback_server').value = S.fallback_server || '';
+    $('username').value = S.username || '';
+    $('remember').checked = !!S.remember;
+    $('trust_self_signed').checked = !!S.trust_self_signed;
+    $('ca_pem').value = S.ca_pem || '';
+    $('title').value = S.title || '';
+    if(document.activeElement !== $('voiceprint_name')) $('voiceprint_name').value = S.voiceprint_name || '';
+    formLoaded = true;
+  } else {
+    // 保持用户正在编辑的字段，只同步未触碰且未聚焦的字段
+    for(const [id, key] of [['title','title'],['voiceprint_name','voiceprint_name']]){
+      const el = $(id);
+      if(document.activeElement !== el && el.dataset.touched !== '1') el.value = S[key] || '';
+    }
+  }
+  $('caWrap').classList.toggle('hidden', !$('trust_self_signed').checked);
+  syncSelects('project', asArr(S.projects), 'name', 'name', S.project);
+  syncSelects('template', asArr(S.templates), 'key', 'label', S.template);
+}
+function syncSelects(id, items, valueKey, labelKey, current){
+  items = asArr(items);
+  const el = $(id);
+  const opts = items.map(it => {
+    let label = it[labelKey] != null ? it[labelKey] : it.name;
+    if(labelKey === 'label' && it.scene && it.scene !== it.name) label = it.name + ' · ' + it.scene;
+    return {value: it[valueKey], label};
+  });
+  if(!opts.length && current){ opts.push({value: current, label: current}); }
+  const sig = JSON.stringify(opts);
+  if(el.dataset.sig !== sig){
+    el.dataset.sig = sig;
+    el.innerHTML = opts.length ? opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('') : '<option value="">（无）</option>';
+  }
+  if(document.activeElement !== el){
+    el.value = current || (opts.length ? opts[0].value : '');
+  }
+}
+
+function render(){
+  if(!S) return;
+  $('webUrl').textContent = '设备地址：' + (S.web_url || '');
+  document.title = '会议记忆 · ' + (S.device_ip || 'HoloCubic');
+
+  // 顶部状态
+  const dot = $('dotLogin'), loginText = $('loginText');
+  dot.className = 'dot';
+  if(S.login_busy){ dot.classList.add('warn'); loginText.textContent = '连接中…'; }
+  else if(S.logged_in && S.user){ dot.classList.add('ok'); loginText.textContent = `${S.user.username || S.username} · ${S.user.role === 'admin' ? '管理员' : '成员'}`; }
+  else if(S.username){ dot.classList.add('warn'); loginText.textContent = '未登录'; }
+  else { loginText.textContent = '未登录'; }
+
+  const rec = S.recorder || {};
+  const recActive = rec.state === 'recording' || rec.state === 'paused';
+  const voiceRec = recActive && rec.mode === 'voiceprint';
+  const dotRec = $('dotRec'), recTop = $('recTop');
+  dotRec.className = 'dot';
+  if(voiceRec){ dotRec.classList.add('warn'); recTop.textContent = '声纹录音中'; }
+  else if(rec.state === 'recording'){ dotRec.classList.add('err'); recTop.textContent = '录音中'; }
+  else if(rec.state === 'paused'){ dotRec.classList.add('warn'); recTop.textContent = '已暂停'; }
+  else { recTop.textContent = S.upload && S.upload.active ? '上传中' : '空闲'; }
+
+  const acct = S.logged_in && S.user ? `${S.user.username || S.username} · ${S.user.role === 'admin' ? '管理员' : '成员'}` : '未登录';
+  $('acctTag').textContent = acct;
+  $('btnLogout').classList.toggle('hidden', !S.logged_in);
+  $('btnLogin').textContent = S.logged_in ? '保存并登录' : '保存并登录';
+  $('accountInfo').innerHTML = S.logged_in
+    ? `<span>当前账号</span><b>${esc(acct)}</b><span>活动线路</span><b>${esc(S.active_base || S.server || '')}</b>`
+    : `<span>会话状态</span><b>${esc(S.logged_in ? '' : (S.last_error || (S.username ? '等待登录' : '请填写服务器与账号后登录')))}</b>`;
+
+  // 录音页
+  $('recState').textContent = voiceRec ? '声纹录音中' : (rec.state === 'recording' ? '录音中' : rec.state === 'paused' ? '已暂停' : '空闲');
+  $('recState').className = 'state' + (voiceRec ? ' voice' : rec.state === 'recording' ? ' rec' : rec.state === 'paused' ? ' pause' : '');
+  $('recTimer').textContent = fmtTime(rec.elapsed);
+  $('recModePill').textContent = voiceRec ? '声纹样本' : '会议录音';
+  $('recLevel').style.width = Math.min(100, Math.max(0, (rec.level || 0) * 100)) + '%';
+
+  const uploadActive = !!(S.upload && S.upload.active);
+  const proc = S.processing;
+  $('btnRecStart').disabled = !S.logged_in || recActive || uploadActive || S.voice && S.voice.state === 'recording';
+  $('btnRecPause').disabled = rec.state !== 'recording' || voiceRec;
+  $('btnRecResume').disabled = rec.state !== 'paused' || voiceRec;
+  $('btnRecStop').disabled = !recActive;
+  $('btnRecStop').textContent = voiceRec ? '停止声纹录音' : '结束并上传';
+  let hint = '登录并选择项目后，点击“开始录音”；录音保存在设备 SD 卡，结束后自动上传到会议记忆服务器。';
+  if(rec.state === 'recording' && !voiceRec) hint = '正在录音：短按设备 HOME 可暂停/继续，长按 HOME 结束并上传；网页上也可以操作。';
+  if(rec.state === 'paused' && !voiceRec) hint = '已暂停：点击“继续”或短按设备 HOME 恢复录音；长按 HOME 结束并上传。';
+  if(voiceRec) hint = '声纹样本录音中：请照读上方文本，点击“停止录制”后再上传登记；也可在设备上短按 HOME 停止。';
+  setNotice('recHint', hint, '');
+
+  let jobHtml = `<span>设备状态</span><b>${esc(rec.state === 'idle' ? '空闲' : rec.state === 'recording' ? '录音中' : '已暂停')}</b>`;
+  jobHtml += `<span>录音设备</span><b>${esc((S.audio_device && S.audio_device.label) || '内置麦克风')}</b>`;
+  jobHtml += `<span>项目</span><b>${esc(S.project || '未选择')}</b><span>模板</span><b>${esc(S.template_label || S.template || '默认')}</b>`;
+  if(uploadActive){
+    jobHtml += `<span>上传</span><b>${esc(S.upload.kind === 'voiceprint' ? '声纹样本' : '会议录音')} · ${S.upload.percent || 0}%</b>`;
+  }
+  if(proc){
+    const st = proc.done ? '已完成' : proc.failed ? '处理失败' : (proc.status_label || proc.status || '处理中');
+    jobHtml += `<span>服务器处理</span><b>${esc(st)}${proc.done || proc.failed ? '' : ' · ' + (proc.progress || 0) + '%'}</b>`;
+  }
+  if(S.status_message) jobHtml += `<span>最近消息</span><b>${esc(S.status_message)}</b>`;
+  $('jobInfo').innerHTML = jobHtml;
+
+  $('uploadBar').classList.toggle('hidden', !uploadActive);
+  if(uploadActive){ $('uploadBar').className = 'bar'; $('uploadFill').style.width = Math.max(0, Math.min(100, S.upload.percent || 0)) + '%'; }
+  const procActive = proc && !proc.done && !proc.failed;
+  $('procBar').classList.toggle('hidden', !procActive);
+  if(procActive){ $('procBar').className = 'bar'; $('procFill').style.width = Math.max(0, Math.min(100, proc.progress || 0)) + '%'; }
+  if(proc && proc.done){ flash('服务器已完成转写与纪要生成，可在会议记忆网页端或手机 App 查看。', 'ok'); }
+  else if(proc && proc.failed){ flash('处理失败：' + (proc.error || '未知原因'), 'err'); }
+  else if(uploadActive){ flash('正在上传：' + (S.upload.percent || 0) + '%', ''); }
+  else if(S.voice && S.voice.state === 'ready'){ flash(`声纹样本已就绪（${Number(S.voice.duration || 0).toFixed(1)} 秒），可在下方声纹登记卡片上传。`, 'warn'); }
+  else if(S.pending_count > 0){ flash(`有 ${S.pending_count} 条待上传录音；登录后会自动上传，失败每 30 秒重试。`, 'warn'); }
+  else flash('');
+
+  // 蓝牙
+  const b = S.ble || {};
+  const connected = b.connected;
+  const saved = b.saved;
+  let bleHtml = `<span>蓝牙状态</span><b>${esc(b.status || (b.supported ? '空闲' : '不支持蓝牙'))}</b>`;
+  if(b.connected_device && b.connected_device.addr){
+    bleHtml += `<span>当前连接</span><b>${esc(b.connected_device.name || b.connected_device.addr)} · ${esc(b.connected_device.addr)}</b>`;
+  }
+  if(saved){
+    bleHtml += `<span>已保存设备</span><b>${esc(saved.name || '未命名')} · ${esc(saved.addr)}${saved.paired ? ' · 已配对' : ''}</b>`;
+  }
+  if(b.error) bleHtml += `<span>最近错误</span><b style="color:var(--red)">${esc(b.error)}</b>`;
+  $('bleInfo').innerHTML = bleHtml;
+  $('btnBleScan').disabled = !b.supported || b.scanning || b.state === 'connecting' || b.state === 'pairing';
+  $('btnBleScan').textContent = b.scanning ? '扫描中…' : '扫描附近蓝牙设备';
+  $('btnBleDisconnect').disabled = !connected;
+  $('btnBleForget').disabled = !saved;
+  const bleList = $('bleList');
+  const devs = asArr(b.devices);
+  if(!b.supported){
+    bleList.innerHTML = '<div class="empty">当前固件不支持蓝牙</div>';
+  } else if(!devs.length){
+    bleList.innerHTML = `<div class="empty">${b.scanning ? '正在扫描附近蓝牙设备…' : '暂无扫描结果，点击上方按钮开始扫描'}</div>`;
+  } else {
+    bleList.innerHTML = devs.map(d => {
+      const name = d.name || '未命名设备';
+      const isSaved = saved && saved.addr === d.addr;
+      const isConnected = connected && b.connected_device && b.connected_device.addr === d.addr;
+      return `<div class="item">
+        <div class="main">
+          <div class="name">${esc(name)} ${isSaved ? '<span class="chip">已保存</span>' : ''}</div>
+          <div class="sub">${esc(d.addr)} · 类型 ${d.addr_type}</div>
+        </div>
+        <span class="rssi">${d.rssi != null ? esc(d.rssi) + ' dBm' : ''}</span>
+        <button class="small ${isConnected ? '' : 'primary'}" data-ble-connect="${esc(d.addr)}" data-ble-type="${esc(d.addr_type)}" data-ble-name="${esc(name)}" ${isConnected ? 'disabled' : ''}>${isConnected ? '已连接' : '连接 / 配对'}</button>
+      </div>`;
+    }).join('');
+  }
+
+  // 待上传
+  const pending = asArr(S.pending);
+  $('pendingTag').textContent = pending.length + ' 条';
+  $('btnRetryOldest').disabled = !S.logged_in || !pending.length || uploadActive || recActive;
+  const pl = $('pendingList');
+  if(!pending.length){
+    pl.innerHTML = '<div class="empty">暂无待上传录音</div>';
+  } else {
+    pl.innerHTML = pending.map((it, idx) => {
+      const title = (it.title || '').trim() || it.name;
+      const subParts = [it.project || '未归类', it.recorded_at || '时间未知', fmtTime(it.duration_sec)];
+      const failed = (it.last_error || '').trim();
+      const sub = subParts.join(' · ') + (failed ? ' · ' + failed : '');
+      const uploading = S.upload && S.upload.active && S.upload.kind === 'meeting' && S.upload.path === it.path;
+      return `<div class="item">
+        <div class="main">
+          <div class="name">${esc(title)}</div>
+          <div class="sub ${failed ? 'err' : ''}">${esc(sub)}</div>
+        </div>
+        <button class="small primary" data-pending-retry="${esc(it.name)}" ${(!S.logged_in || uploadActive || recActive || uploading) ? 'disabled' : ''}>${uploading ? '上传中' : '重试'}</button>
+        <button class="small danger" data-pending-delete="${esc(it.name)}" ${uploading ? 'disabled' : ''}>删除</button>
+      </div>`;
+    }).join('');
+  }
+
+  // 声纹
+  const v = S.voice || {};
+  const p = S.passage;
+  const passageText = p && p.text ? p.text : FALLBACK_PASSAGE;
+  $('passage').textContent = passageText;
+  if(document.activeElement !== $('voiceprint_name') && document.getElementById('voiceprint_name').dataset.touched !== '1'){
+    $('voiceprint_name').value = S.voiceprint_name || '';
+  }
+  const vRec = v.state === 'recording' || (recActive && rec.mode === 'voiceprint');
+  const vStateMap = {idle:'未录制', recording:'录音中', ready:'样本就绪', uploading:'上传中', done:'登记成功', error:'出错'};
+  $('voiceState').textContent = vStateMap[v.state] || v.state || '未录制';
+  $('voiceState').className = 'state' + (vRec ? ' voice' : '');
+  const voiceElapsed = vRec ? rec.elapsed : (v.duration || 0);
+  $('voiceTimer').textContent = fmtTime(voiceElapsed);
+  $('voiceLevel').style.width = (vRec ? Math.min(100, Math.max(0, (rec.level || 0) * 100)) : 0) + '%';
+  const vName = $('voiceprint_name').value.trim();
+  $('btnVoiceStart').disabled = !S.logged_in || recActive || uploadActive || !vName;
+  $('btnVoiceStop').disabled = !vRec;
+  $('btnVoiceUpload').disabled = v.state !== 'ready' || uploadActive || !vName;
+  $('btnVoiceDiscard').disabled = v.state !== 'ready' || uploadActive;
+  let vNotice = '建议每段 5–30 秒，只有一个人说话，尽量无背景音乐；录 2–3 段效果更好。录制结束后点击“上传登记”。';
+  let vKind = '';
+  if(v.state === 'done'){ vNotice = '声纹登记成功，可在声纹库查看或继续追加样本。'; vKind = 'ok'; }
+  else if(v.state === 'error'){ vNotice = '声纹登记出错：' + (v.error || '未知错误'); vKind = 'err'; }
+  else if(v.state === 'uploading'){ vNotice = '正在上传声纹样本…'; vKind = ''; }
+  else if(v.state === 'ready' && v.error){ vNotice = '上次上传失败：' + v.error + '（样本已保留，可重试上传）'; vKind = 'err'; }
+  else if(vRec){ vNotice = '正在录制声纹样本，请照读上方文本；停止后点击“上传登记”。'; vKind = 'warn'; }
+  setNotice('voiceNotice', vNotice, vKind);
+
+  applyConfigFromState(false);
+}
+
+async function refresh(forceConfig){
+  try{
+    const res = await fetch('api/state', {cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if(!data.ok) throw new Error(data.error || '状态读取失败');
+    S = data; token = data.token || token;
+    if(forceConfig) formLoaded = false;
+    render();
+    $('dotLogin').title = '';
+  }catch(e){
+    $('loginText').textContent = '设备离线';
+    $('dotLogin').className = 'dot err';
+  }
+}
+async function postAndRefresh(path, body, msgEl, okText){
+  const data = await api(path, body || {});
+  if(data && data.token) token = data.token;
+  if(data && data.ok === false && data.error && !data.recorder){
+    setMsg(msgEl, data.error, 'err');
+    return data;
+  }
+  if(data && data.recorder){ S = data; render(); }
+  else { await refresh(false); }
+  if(data && data.ok === false){ setMsg(msgEl, data.error || data.message || '操作失败', 'err'); }
+  else if(okText){ setMsg(msgEl, okText, 'ok'); }
+  return data;
+}
+
+// 表单事件
+for(const id of ['server','fallback_server','username','ca_pem','title','voiceprint_name']){
+  const el = $(id);
+  if(el) el.addEventListener('input', () => { formDirty = true; el.dataset.touched = '1'; });
+}
+$('remember').addEventListener('change', () => { formDirty = true; });
+$('trust_self_signed').addEventListener('change', () => { formDirty = true; $('caWrap').classList.toggle('hidden', !$('trust_self_signed').checked); });
+$('project').addEventListener('change', async () => {
+  const data = await api('api/config', Object.assign({}, configFields(), {password:''}));
+  if(data && data.recorder){ S = data; formDirty = false; render(); }
+  setMsg('workspaceMsg', data && data.ok === false ? (data.error || data.message || '保存失败') : '项目已切换', data && data.ok === false ? 'err' : 'ok');
+});
+$('template').addEventListener('change', async () => {
+  const data = await api('api/config', Object.assign({}, configFields(), {password:''}));
+  if(data && data.recorder){ S = data; formDirty = false; render(); }
+  setMsg('workspaceMsg', data && data.ok === false ? (data.error || data.message || '保存失败') : '模板已切换', data && data.ok === false ? 'err' : 'ok');
+});
+
+$('btnLogin').addEventListener('click', async () => {
+  const f = configFields();
+  if(!f.server || !f.username){ setMsg('loginMsg', '请填写服务器地址和账号', 'err'); return; }
+  if(!$('password').value){ setMsg('loginMsg', '请输入密码', 'err'); return; }
+  setMsg('loginMsg', '正在登录…', '');
+  const data = await postAndRefresh('api/login', Object.assign({}, f, {password: $('password').value}), 'loginMsg', '登录成功');
+  if(data && data.ok){ $('password').value = ''; formDirty = false; applyConfigFromState(true); }
+});
+$('btnSave').addEventListener('click', async () => {
+  const data = await postAndRefresh('api/config', Object.assign({}, configFields(), {password:''}), 'loginMsg', '配置已保存');
+  if(data && data.ok){ formDirty = false; }
+});
+$('btnLogout').addEventListener('click', async () => {
+  await postAndRefresh('api/logout', {}, 'loginMsg', '已退出登录');
+});
+$('btnSyncWorkspace').addEventListener('click', async () => {
+  await postAndRefresh('api/workspace/refresh', {}, 'workspaceMsg', '已刷新项目与模板');
+});
+$('btnRefresh').addEventListener('click', () => refresh(false));
+
+$('btnRecStart').addEventListener('click', async () => {
+  // 先保存标题等项目配置，避免输入框里的内容未写入设备
+  await api('api/config', Object.assign({}, configFields(), {password:''}));
+  await postAndRefresh('api/record/start', {}, 'recMsg', '已开始录音');
+});
+$('btnRecPause').addEventListener('click', () => postAndRefresh('api/record/pause', {}, 'recMsg', '已暂停'));
+$('btnRecResume').addEventListener('click', () => postAndRefresh('api/record/resume', {}, 'recMsg', '已继续'));
+$('btnRecStop').addEventListener('click', async () => {
+  if(S && S.recorder && S.recorder.mode === 'voiceprint'){
+    await postAndRefresh('api/voiceprint/stop', {}, 'recMsg', '声纹样本已停止');
+  } else {
+    await postAndRefresh('api/record/stop', {}, 'recMsg', '录音已结束，开始上传');
+  }
+});
+
+$('pendingList').addEventListener('click', async (ev) => {
+  const retry = ev.target.closest('[data-pending-retry]');
+  const del = ev.target.closest('[data-pending-delete]');
+  if(retry){
+    await postAndRefresh('api/pending/retry', {name: retry.dataset.pendingRetry}, 'pendingMsg', '已开始重试上传');
+  } else if(del){
+    if(!confirm('确定删除这条本地录音？删除后无法恢复。')) return;
+    await postAndRefresh('api/pending/delete', {name: del.dataset.pendingDelete}, 'pendingMsg', '已删除');
+  }
+});
+$('btnRetryOldest').addEventListener('click', async () => {
+  const pending = S ? asArr(S.pending) : [];
+  if(!pending.length){ setMsg('pendingMsg', '暂无待上传录音', 'warn'); return; }
+  const oldest = pending[pending.length - 1];
+  await postAndRefresh('api/pending/retry', {name: oldest.name}, 'pendingMsg', '已开始重试上传');
+});
+
+$('btnBleScan').addEventListener('click', () => postAndRefresh('api/ble/scan', {}, 'bleMsg', '正在扫描蓝牙设备'));
+$('bleList').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('[data-ble-connect]');
+  if(!btn) return;
+  await postAndRefresh('api/ble/connect', {
+    addr: btn.dataset.bleConnect,
+    addr_type: Number(btn.dataset.bleType || 0),
+    name: btn.dataset.bleName || ''
+  }, 'bleMsg', '正在连接并配对…');
+});
+$('btnBleDisconnect').addEventListener('click', () => postAndRefresh('api/ble/disconnect', {}, 'bleMsg', '已断开连接'));
+$('btnBleForget').addEventListener('click', async () => {
+  if(!confirm('确定忘记已保存的蓝牙拾音器？')) return;
+  await postAndRefresh('api/ble/forget', {}, 'bleMsg', '已忘记外置拾音器');
+});
+
+$('btnVoiceStart').addEventListener('click', async () => {
+  const name = $('voiceprint_name').value.trim();
+  if(!name){ setMsg('voiceMsg', '请先填写声纹姓名', 'err'); return; }
+  await postAndRefresh('api/voiceprint/start', {name}, 'voiceMsg', '声纹样本录音中，请照读文本');
+});
+$('btnVoiceStop').addEventListener('click', () => postAndRefresh('api/voiceprint/stop', {}, 'voiceMsg', '声纹样本已停止'));
+$('btnVoiceUpload').addEventListener('click', async () => {
+  const name = $('voiceprint_name').value.trim();
+  if(!name){ setMsg('voiceMsg', '请先填写声纹姓名', 'err'); return; }
+  await postAndRefresh('api/voiceprint/upload', {name}, 'voiceMsg', '正在上传声纹样本');
+});
+$('btnVoiceDiscard').addEventListener('click', async () => {
+  if(!confirm('确定丢弃当前声纹样本？')) return;
+  await postAndRefresh('api/voiceprint/discard', {}, 'voiceMsg', '已丢弃声纹样本');
+});
+
+refresh(true);
+setInterval(() => {
+  if(document.visibilityState !== 'hidden') refresh(false);
+}, 1200);
+</script>
+</body>
+</html>
