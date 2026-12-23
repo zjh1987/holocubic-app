@@ -38,6 +38,7 @@ function M.attach(runtime, cfg)
     s.protocol_diagnostics = self.protocol and self.protocol:info() or {}
     s.audio_diagnostics = self.audio and {
       last_failure=self.audio.last_failure, native=self.audio.last_native_status,
+      wake=self.audio:info(),
       received_packets=self.audio.play_count, sent_packets=self.audio.send_frames,
       events=self.audio.session_events,
       buffered_packets=self.audio.playback_queue and self.audio.playback_queue:count() or 0,

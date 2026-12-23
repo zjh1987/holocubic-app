@@ -1108,9 +1108,21 @@ function M.new(cfg, load_module)
     return true
   end
 
+  -- 在赛博鱼缸前台时改用 Lua 唤醒采集：同一路 I2S 既喂给 WakeNet，也把实时响度发布到
+  -- 共享 RAM，供鱼缸在不抢占 I2S 的情况下继续使用声控喂食；离开鱼缸后切回原生采集任务。
+  local function update_wake_backend(app_id)
+    if not (cfg.SERVICE_MODE and self.audio and self.audio.set_wake_backend) then return end
+    local want = app_id == "CyberAquarium" and "lua" or "native"
+    if self.wake_backend_pref == want then return end
+    self.wake_backend_pref = want
+    local ok, err = pcall(function() return self.audio:set_wake_backend(want) end)
+    if not ok then print("[xiaozhi] wake backend switch failed", tostring(err)) end
+  end
+
   on_app_change = function(app_id, source)
     app_id = type(app_id) == "string" and app_id ~= "" and app_id or "launcher"
     if not cfg.SERVICE_MODE then return true end
+    update_wake_backend(app_id)
     if app_id == "xiaozhi" then
       apply_service_ui_suppression()
       return resume_audio_for_app(app_id)

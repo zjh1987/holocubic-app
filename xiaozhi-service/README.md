@@ -2,11 +2,11 @@
 
 HoloCubic 小智语音助手的**系统常驻后台服务**：应用启动后常驻运行，在其他前台应用下也能通过唤醒词「你好小智」/「Hi ESP」唤醒并进行语音对话；唤醒时以悬浮 UI（窗口/字幕/聊天气泡/角色助手等）显示在屏幕上层。
 
-- 版本：v1.4.1（上游社区应用，原样收录）
+- 版本：v1.4.1（上游社区应用 + 本地麦克风协调增强）
 - 原作者：wzh
 - 来源：[clocteck/holocubic-apps](https://github.com/clocteck/holocubic-apps) 中的 `xiaozhi-service` 社区包
 - 适用：HoloCubic（ESP32-S3、320 × 240、固件 1.221 已验证；入口要求固件 ≥ 1.102）
-- 提示：仓库中的 `package/` 为上游 1.4.1 原包，未做代码修改，仅补充本说明与仓库索引。
+- 说明：在 1.4.1 上游包基础上仅增加了共享 RAM 麦克风占用标记与诊断字段，其余代码保持上游原样。
 
 ## 功能与权限
 
@@ -39,6 +39,14 @@ GET http://<设备IP>/api/system/services
 - `package/config.example.json`、`package/service.example.json` 仅作字段示例；实际使用时可省略 `service.json`，服务会使用默认的悬浮窗口配置。
 - 唤醒模型随包自带 `wn9s_nihaoxiaozhi`（你好小智）与 `wn9s_hiesp`（Hi ESP），但运行时仍会读取 `/sd/apps/xiaozhi/wake/` 下的模型路径，建议保留已安装的 `xiaozhi` 应用目录。
 
+## 麦克风协调（本地增强）
+
+- 为使常驻服务在其他应用前台时也能持续监听唤醒词，服务在共享 RAM 中发布 `xiaozhi.audio.mode`（`wake` / `listen` / `speak` / `off`），并在 `wake` 模式下发布 `xiaozhi.audio.level`（唤醒采集的实时峰值响度，按 16 kHz 下 128 采样窗口计算并短时保持）。
+- 当赛博鱼缸（`CyberAquarium`）在前台时，服务自动把唤醒采集切换为 Lua I2S + `wake.feed_i2s` 通道：同一路唤醒音频既送入 WakeNet，又把响度发布到 `xiaozhi.audio.level`。赛博鱼缸直接使用该响度做声控喂食，不再抢占 I2S，因此**唤醒词与声控喂食可以同时工作**；离开鱼缸后自动切回原生采集任务。
+- 其他可选使用麦克风的前台应用也可按同样方式读取 `xiaozhi.audio.level`；纯音频独占类应用（音乐、视频、频谱等）仍通过 `deny_apps` 在打开时暂停小智音频，这是单 I2S 半双工硬件限制。
+- 前台应用应同时通过 `app.services()` 确认 `xiaozhi-service` 仍在运行，避免服务被停止后 RAM 标记残留导致误判。
+- `/api/state` 的 `audio_diagnostics.wake` 会返回 `mode`、`wake_backend`、`wake_lua`、`wake_chunk_samples`、`wake_capture_active`、`wake_frames`、`wake_chunks`、`wake_level_peak`、`detect_count` 等诊断字段，便于确认唤醒采集与响度发布是否正常。
+
 ## 目录结构
 
 ```text
@@ -56,4 +64,4 @@ xiaozhi-service/
 
 ## 许可与署名
 
-本目录为上游社区应用的原样收录，版权归原作者 wzh 及上游项目所有；包内 `package/ESP-SR-LICENSE.txt` 为乐鑫 ESP-SR 组件许可。若上游仓库另有整体许可声明，以其为准。
+本目录基于上游社区应用收录并做了麦克风协调增强，版权归原作者 wzh 及上游项目所有；包内 `package/ESP-SR-LICENSE.txt` 为乐鑫 ESP-SR 组件许可。若上游仓库另有整体许可声明，以其为准。
