@@ -198,6 +198,17 @@ local function draw_line_catch()
     {zoom=math.floor(256*r.scale+.5),pivot={x=52,y=28},antialias=true})
 end
 
+-- 将画布提交时间固定到每帧的同一时刻，避免渲染耗时波动造成画面节奏抖动。
+local function pace_present()
+  local deadline=frames.present_at
+  if not deadline then return end
+  local left=deadline-millis()
+  while left>0 do
+    sleep(left)
+    left=deadline-millis()
+  end
+end
+
 local function render(first)
   if tank.config.style==4 and not neon then neon=open_neon()
   elseif tank.config.style~=4 and neon then neon.close();neon=nil end
@@ -226,6 +237,7 @@ local function render(first)
   if Aquarium.uses_reef(tank.config.style) then
     reef:draw(canvas,tank)
     if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
+    pace_present()
     lv_canvas_frame_end(canvas)
     return
   end
@@ -270,6 +282,7 @@ local function render(first)
   end
 
   if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
+  pace_present()
   lv_canvas_frame_end(canvas)
 end
 
@@ -305,6 +318,7 @@ local function tick()
     return
   end
   local now_ms = millis()
+  local t0=now_ms
   local target=target_fps()
   if target~=frames.target then
     frames.target,frames.fps=target,0
@@ -315,6 +329,7 @@ local function tick()
     timer:interval(period)
     frames.period=period
   end
+  frames.present_at=t0+period-15
   local elapsed = ((now_ms - last_ms) & 0x7fffffff) / 1000
   local dt = math.min(elapsed, 0.16)
   if tank.config.style==4 and not neon then neon=open_neon()

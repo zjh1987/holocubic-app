@@ -1,8 +1,12 @@
 -- Original illuminated glass aquarium for the 320 x 240 RGB565 canvas.
 local M = {}
 local swim_rates={snail=1.2,large=2.8,plume=2.6,x_tail=3.2,seahorse=2}
+local line_styles={}
 local function line(canvas, points, color, width)
-  lv_canvas_draw_line(canvas, points, #points//2, {color=color, width=width})
+  local key=(color or 0)*16+(width or 1)
+  local style=line_styles[key]
+  if not style then style={color=color, width=width}; line_styles[key]=style end
+  lv_canvas_draw_line(canvas, points, #points//2, style)
 end
 
 -- Each path continues from a fork in the stem. Tips carry a small white-pink bud.
@@ -28,13 +32,14 @@ local function coral(canvas,p,bottom,sway)
   end
 end
 
+local plant_pts, plant_back, leaf_pts = {}, {}, {}
 function M.plant(canvas, p, bottom, sway, draw_leaves)
   if p.kind=="coral" then coral(canvas,p,bottom,sway);return end
   if p.kind=="pennywort" then
     draw_leaves(canvas,p.kind,p.x,bottom,p.height,sway,true)
     return
   end
-  local pts, back = {}, {}
+  local pts, back = plant_pts, plant_back
   local kelp = p.kind=="kelp"
   local color = kelp and 0x56F6A8 or 0x62E6CE
   local halo = kelp and 0x20634C or 0x24554E
@@ -42,10 +47,11 @@ function M.plant(canvas, p, bottom, sway, draw_leaves)
     local t=step/10
     local x=p.x+sway*t+math.sin(t*7)*2.4*t
     local y=math.floor(bottom-t*p.height+.5)
-    pts[#pts+1]=math.floor(x+.5)
-    pts[#pts+1]=y
-    back[#back+1]=math.floor(x+4*math.sin(t*math.pi)+.5)
-    back[#back+1]=y
+    local i=step*2+1
+    pts[i]=math.floor(x+.5)
+    pts[i+1]=y
+    back[i]=math.floor(x+4*math.sin(t*math.pi)+.5)
+    back[i+1]=y
   end
   line(canvas,pts,halo,3)
   line(canvas,pts,color,1)
@@ -58,7 +64,8 @@ function M.plant(canvas, p, bottom, sway, draw_leaves)
     for side=-1,1,2 do
       local extent=(11-i)*.9+2
       local tx,ty=math.floor(x+extent*side),y-6
-      line(canvas,{x,y,x+side*3,y-1,tx,ty},color,1)
+      leaf_pts[1],leaf_pts[2],leaf_pts[3],leaf_pts[4],leaf_pts[5],leaf_pts[6]=x,y,x+side*3,y-1,tx,ty
+      line(canvas,leaf_pts,color,1)
     end
   end
 end
@@ -111,21 +118,34 @@ return function()
     ]])
     local line,colors,out=viper.buf(52*2),viper.buf(88*2),viper.buf(54*64*2)
     for k=0,87 do colors:set16(k,string.unpack("<I2",palette[(k+3)//6] or "\0\0")) end
-    return function(canvas,heights)
-      for i=1,52 do line:set16(i-1,floor(heights[i]*4+.5)) end
-      for start=0,50,9 do
-        local count=math.min(9,51-start)
-        local low,high=960,0
-        for j=start,start+count do
-          local q=line:get16(j)
-          if q<low then low=q end
-          if q>high then high=q end
+    local cached, frame = {}, 0
+    return function(canvas,heights,force)
+      frame=frame+1
+      if force or #cached==0 or frame%3==0 then
+        local idx=0
+        for i=1,52 do line:set16(i-1,floor(heights[i]*4+.5)) end
+        for start=0,50,9 do
+          local count=math.min(9,51-start)
+          local low,high=960,0
+          for j=start,start+count do
+            local q=line:get16(j)
+            if q<low then low=q end
+            if q>high then high=q end
+          end
+          local top=math.max(5,low//4-3)
+          local rows=(high+3)//4+4-top
+          if rows>64 then return false end
+          local size=paint(out,line,colors,start,count,top,rows)
+          idx=idx+1
+          local c=cached[idx]
+          if not c then c={}; cached[idx]=c end
+          c[1]=7+start*6; c[2]=top; c[3]=count*6; c[4]=rows
+          c[5]=out:to_string(0,2*size)
         end
-        local top=math.max(5,low//4-3)
-        local rows=(high+3)//4+4-top
-        if rows>64 then return false end
-        local size=paint(out,line,colors,start,count,top,rows)
-        lv_canvas_blit_rgb565(canvas,7+start*6,top,count*6,rows,out:to_string(0,2*size))
+      end
+      for i=1,#cached do
+        local c=cached[i]
+        lv_canvas_blit_rgb565(canvas,c[1],c[2],c[3],c[4],c[5])
       end
       return true
     end
@@ -150,8 +170,8 @@ return function()
     return tile
   end
   local tiles,bases,parts,rows,points={},{},{},{},{}
-  return function(canvas,heights)
-    if ok and fast(canvas,heights) then return end
+  return function(canvas,heights,force)
+    if ok and fast(canvas,heights,force) then return end
     if not lv_canvas_blit_rgb565 then
       for i,y in ipairs(heights) do points[2*i-1],points[2*i]=7+(i-1)*6,floor(y+.5) end
       for _,d in ipairs({{color=0x193567,width=5},{color=0x426FBE,width=3},{color=0xA0D3FF,width=1}}) do
@@ -504,7 +524,7 @@ end)()
       assert(offset==#raw)
     end
     for _,r in ipairs(glass) do lv_canvas_draw_img(canvas,r.x,r.y,r) end
-    draw_water(canvas,tank.neon_water.line)
+    draw_water(canvas,tank.neon_water.line,tank.slosh>0.5)
     for i,p in ipairs(tank.plants) do
       local tip=tank:plant_tip(p,i)
       local bed=222+1.5*math.sin(p.x*.062)+.7*math.sin(p.x*.14)
