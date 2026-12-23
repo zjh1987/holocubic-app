@@ -15,8 +15,8 @@ local function publish_sound_level(level)
     pcall(store.set, "xiaozhi.audio.level", math.floor(tonumber(level) or 0))
   end
 end
--- 按 128 个采样（16kHz 下 8ms）窗口计算 32-bit I2S 高 16 位的 RMS 峰值，
--- 与赛博鱼缸等前台应用的声控阈值口径保持一致。
+-- 按 128 个采样（16kHz 下 8ms）窗口估算 32-bit I2S 高 16 位的 RMS 峰值；
+-- 以步长 8 抽样（每窗口 16 个样本）降低 Lua 计算量，阈值口径与赛博鱼缸声控保持一致。
 local function raw_peak_rms(raw)
   local total = #raw
   local maxr = 0
@@ -25,17 +25,21 @@ local function raw_peak_rms(raw)
   while pos + win_bytes - 1 <= total do
     local sum_sq = 0.0
     local idx = pos
-    local last = pos + win_bytes - 4
+    local last = pos + win_bytes - 16
+    local count = 0
     while idx <= last do
       local lo = string_byte(raw, idx + 2) or 0
       local hi = string_byte(raw, idx + 3) or 0
       local v = lo + hi * 256
       if v >= 32768 then v = v - 65536 end
       sum_sq = sum_sq + v * v
-      idx = idx + 4
+      count = count + 1
+      idx = idx + 32
     end
-    local rms = math.sqrt(sum_sq / 128)
-    if rms > maxr then maxr = rms end
+    if count > 0 then
+      local rms = math.sqrt(sum_sq / count)
+      if rms > maxr then maxr = rms end
+    end
     pos = pos + win_bytes
   end
   return maxr
@@ -45,7 +49,8 @@ function M.new(cfg)
     wake_capture_active=false,capture_active=false,play_count=0,send_frames=0,
     wake_frames=0,detect_count=0,pcm_bytes=0,level=0,last_error="",
     wake_backend="native",wake_lua_active=false,wake_chunk_bytes=0,wake_chunk_samples=0,
-    wake_raw_pending="",wake_level=0,wake_level_peak=0,wake_chunks=0,wake_gain_shift=0}
+    wake_raw_pending="",wake_level=0,wake_level_peak=0,wake_chunks=0,wake_gain_shift=0,
+    wake_empty_ticks=0}
   local timer,generation,ticks=nil,0,0
   local function call(fn,...)
     if not fn then return false,"native API missing" end
@@ -147,6 +152,7 @@ function M.new(cfg)
     self.wake_raw_pending=""
     self.wake_chunks=0
     self.wake_frames=0
+    self.wake_empty_ticks=0
     self.wake_level=0
     self.wake_level_peak=0
     self.wake_gain_shift=cfg.AUDIO.wake_gain_shift or 0
@@ -158,7 +164,17 @@ function M.new(cfg)
     if chunk_bytes<=0 then return self:fail("wake lua chunk missing") end
     local ok,chunk=pcall(i2s.read,0,chunk_bytes*2,0)
     if not ok then return self:fail("wake lua i2s read failed: "..tostring(chunk)) end
-    if type(chunk)~="string" or #chunk==0 then return end
+    if type(chunk)~="string" or #chunk==0 then
+      -- I2S 被其他应用重新初始化时可能读不到数据；持续无数据则重建自身 I2S 自愈。
+      self.wake_empty_ticks=(self.wake_empty_ticks or 0)+1
+      if self.wake_empty_ticks>=75 then
+        self.wake_empty_ticks=0
+        local reok,rerr=self:start_wake_lua()
+        if not reok then return self:fail(rerr or "wake lua i2s restart failed") end
+      end
+      return
+    end
+    self.wake_empty_ticks=0
     local pending=self.wake_raw_pending..chunk
     while #pending>=chunk_bytes do
       local raw=pending:sub(1,chunk_bytes)
