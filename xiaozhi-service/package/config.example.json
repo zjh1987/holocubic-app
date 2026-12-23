@@ -1,0 +1,31 @@
+{
+  "ota": {
+    "url": "https://api.tenclass.net/xiaozhi/ota/",
+    "enabled": true,
+    "force": false,
+    "poll_interval_ms": 6000,
+    "slow_poll_interval_ms": 20000,
+    "pairing_timeout_ms": 300000
+  },
+  "websocket": {
+    "url": "",
+    "token": "",
+    "version": 1
+  },
+  "audio": {
+    "sample_rate": 16000,
+    "channels": 1,
+    "frame_duration": 60,
+    "bitrate": 12000
+  },
+  "schema_version": 2,
+  "language": "auto",
+  "wake": { "id": "nihaoxiaozhi" },
+  "wake_word": "你好小智",
+  "timezone": "CST-8",
+  "ui": {
+    "gif_enabled": true,
+    "emotion_min_ms": 1000,
+    "type": "subtitle"
+  }
+}
