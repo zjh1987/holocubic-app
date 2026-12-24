@@ -68,6 +68,7 @@ local APP = {
   running = true,
   phase = "ready", -- ready | going | stopping | error
   dir = DIR,
+  version = "1.0.2",
   started_ms = 0,
   power = nil,
   module_error = nil,
@@ -77,6 +78,9 @@ local APP = {
   ui = {},
   led_saved = nil,
   led_off = false,
+  shutdown_source = nil,
+  web = nil,
+  now = now_ms,
 }
 _G[APP_KEY] = APP
 
@@ -346,9 +350,28 @@ function APP._start_shutdown()
   end)
 end
 
+function APP.request_shutdown(source)
+  if not APP.running then return false, "exited" end
+  if APP.phase == "going" or APP.phase == "stopping" then return true, "already" end
+  if APP.phase ~= "ready" then
+    return false, (APP.phase == "error" and "module_unavailable") or "busy"
+  end
+  if not APP.power or type(APP.power.off) ~= "function" then
+    return false, "module_unavailable"
+  end
+  APP.shutdown_source = source or "key"
+  APP._start_shutdown()
+  if APP.phase ~= "going" then return false, "start_failed" end
+  return true
+end
+
 function APP.stop(reason)
   if not APP.running then return end
   APP.running = false
+  if APP.web then
+    pcall(function() APP.web:stop() end)
+    APP.web = nil
+  end
 
   for _, timer in pairs(APP.timers) do
     pcall(function() timer:stop() end)
@@ -390,7 +413,7 @@ local function bind_keys()
     if not APP.running then return end
     if evt_type == key.SHORT then
       if APP.phase == "ready" and (now_ms() - APP.started_ms) >= ARM_DELAY_MS then
-        APP._start_shutdown()
+        APP.request_shutdown("home")
       end
     elseif evt_type == key.LONG_END then
       if APP.phase == "ready" or APP.phase == "error" then
@@ -414,3 +437,20 @@ else
   build_error()
 end
 bind_keys()
+
+-- Web 控制页：在浏览器打开设备后台页面即可点击按钮触发同一套关机流程。
+local web_ok, WebMod = pcall(dofile, DIR .. "web.lua")
+if web_ok and type(WebMod) == "table" and type(WebMod.new) == "function" then
+  local ok, instance = pcall(WebMod.new, APP, DIR)
+  if ok and instance then
+    APP.web = instance
+    local started, started_err = pcall(function() return APP.web:start() end)
+    if not started or started_err == false then
+      if print then print("[PowerOff] web server start failed:", tostring(started_err)) end
+    end
+  elseif print then
+    print("[PowerOff] web init failed:", tostring(instance))
+  end
+elseif print then
+  print("[PowerOff] web.lua unavailable:", tostring(WebMod))
+end

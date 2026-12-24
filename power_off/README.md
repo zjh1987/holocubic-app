@@ -2,17 +2,18 @@
 
 HoloCubic 没有关机键，直接拔掉 USB-C 电源对机器不友好。本应用让设备通过按键进入真正的 ESP32-S3 深度睡眠：关闭指示灯并断开数字域与主要电源，之后可以安全拔掉电源线。
 
-- 版本：v1.0.1
+- 版本：v1.0.2
 - 适用：HoloCubic（ESP32-S3、320 × 240、固件 1.221 已验证）
-- 实现：Lua + LVGL 界面 + Host ABI 原生模块 `cubic_power.so`
+- 实现：Lua + LVGL 界面 + Host ABI 原生模块 `cubic_power.so` + Web 控制页
 
 ## 使用方法
 
 1. 打开「一键关机」，屏幕显示电源图标与「短按 HOME 键关机」，此时不会自动关机。
 2. **短按 HOME**：屏幕显示「正在关机 / 请稍候，勿断电」与进度条；约 1.2 秒后关闭指示灯，并触发 ESP32-S3 深度睡眠。
-3. 屏幕与指示灯熄灭后，等待片刻即可拔掉 USB-C 电源线。
-4. **长按 HOME**：退出应用，不关机。
-5. 重新使用时，插上 USB-C 电源即可正常开机。
+3. **网页后台关机**：应用运行期间，在浏览器打开 `http://<设备IP>/`（或 `http://<设备IP>/<route_base>/`）进入一键关机控制页，点击「一键关机」按钮即可启动同一套关机流程（页面会显示关机进度；关机中无法取消）。
+4. 屏幕与指示灯熄灭后，等待片刻即可拔掉 USB-C 电源线。
+5. **长按 HOME**：退出应用，不关机。
+6. 重新使用时，插上 USB-C 电源即可正常开机。
 
 > 深睡配置不设置任何唤醒源，因此关机后按键、网络和屏幕都不会响应，只能通过重新上电启动。启动后 0.4 秒内会忽略 HOME，避免启动按键误触。
 
@@ -37,6 +38,15 @@ HoloCubic 固件默认会在 HOME 短按时直接退出前台应用。应用启�
 5. 若 `off()` 返回或抛错，应用恢复指示灯颜色并显示失败界面。
 
 不修改屏幕亮度等持久化设置，避免影响下次开机。
+
+### Web 控制页
+
+应用启动时加载 `package/web.lua` 并注册当前应用的 `route_base` 路由，由固件自动把当前应用的 WebUI 挂到设备根地址 `/`：
+
+- `GET /<route_base>/`：关机控制页（`control.html`），展示就绪/关机中/失败状态与「一键关机」按钮。
+- `GET /<route_base>/api/state`：返回当前阶段、模块状态、是否可关机、设备 IP、Web URL 和一次性 CSRF token。
+- `POST /<route_base>/api/poweroff`：校验 token 后调用 `APP.request_shutdown("web")`，复用与 HOME 短按相同的 `_start_shutdown()` 流程，返回 `{ok:true,accepted:true}` 后约 1.2 秒进入深睡。
+- 页面每秒刷新状态；应用退出时注销所有路由，根地址恢复为启动器或其他应用的 WebUI。关机失败时按钮禁用并显示失败原因，长按 HOME 仍可退出。
 
 ### 原生模块
 
@@ -65,6 +75,8 @@ power_off/
 ├── package/
 │   ├── app.info
 │   ├── main.lua
+│   ├── web.lua         # httpd 动态路由与关机 API
+│   ├── control.html    # Web 控制页
 │   ├── main.png
 │   ├── info.html
 │   ├── FONT-LICENSE.txt

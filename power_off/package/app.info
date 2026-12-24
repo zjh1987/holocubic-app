@@ -18,4 +18,4 @@ description_zh_tw = 一鍵關機：短按 HOME 關閉指示燈並進入深睡，
 description_zh_hant = 一鍵關機：短按 HOME 關閉指示燈並進入深睡，之後可安全拔掉 USB-C 電源
 description_en = One-press power off: short-press HOME to turn off the LED and enter deep sleep, then safely unplug USB-C
 description_ja = ワンタッチ電源オフ：HOME を短押しすると LED が消灯してディープスリープに入り、USB-C を安全に抜けます
-version = 1.0.1
+version = 1.0.2
