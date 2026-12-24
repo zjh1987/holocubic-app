@@ -47,6 +47,11 @@ GET http://<设备IP>/api/system/services
 - 前台应用应同时通过 `app.services()` 确认 `xiaozhi-service` 仍在运行，避免服务被停止后 RAM 标记残留导致误判。
 - `/api/state` 的 `audio_diagnostics.wake` 会返回 `mode`、`wake_backend`、`wake_lua`、`wake_chunk_samples`、`wake_capture_active`、`wake_frames`、`wake_chunks`、`wake_level_peak`、`detect_count` 等诊断字段，便于确认唤醒采集与响度发布是否正常。
 
+## 悬浮界面（角色助手）与前台小智应用
+
+- `ui/assistant.lua` 使用与前台小智应用一致的圆形表情头像（`package/ui/avatar/*.rgb565`，由小智应用圆形表情资源转换），按状态/情绪切换 neutral、thinking、happy 等头像；文字以纯文字加 1px 阴影绘制，不再绘制底框或聊天气泡。
+- 当前台应用为 `xiaozhi`（包括从唤醒直接打开小智 App）时，服务自动抑制悬浮界面并释放画布；返回其他应用后恢复悬浮显示。
+
 ## 目录结构
 
 ```text

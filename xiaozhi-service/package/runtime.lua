@@ -300,9 +300,15 @@ function M.new(cfg, load_module)
     return foreground_app_id() == "xiaozhi"
   end
 
-  local function apply_service_ui_suppression()
+  local function apply_service_ui_suppression(app_id)
     if cfg.SERVICE_MODE and self.ui and self.ui.set_suppressed then
-      self.ui:set_suppressed(xiaozhi_is_foreground())
+      local suppressed
+      if app_id ~= nil then
+        suppressed = app_id == "xiaozhi"
+      else
+        suppressed = xiaozhi_is_foreground()
+      end
+      self.ui:set_suppressed(suppressed)
     end
   end
 
@@ -754,19 +760,27 @@ function M.new(cfg, load_module)
     self.pending_wake_word = wake_word or cfg.WAKE_WORD
     self.listening_mode = State.LISTEN_AUTO
     local foreground_xiaozhi = xiaozhi_is_foreground()
-    apply_service_ui_suppression()
-    if s == State.IDLE and not foreground_xiaozhi then
+    local launching_xiaozhi = false
+    if s == State.IDLE and not foreground_xiaozhi
+        and cfg.UI_MODE == "app" and xiaozhi_app_installed() then
       local handoff_word = self.pending_wake_word
       local origin_app_id = returnable_app_id(foreground_app_id())
-      if cfg.UI_MODE == "app" and xiaozhi_app_installed() then
-        launch_xiaozhi_ui("wake")
-      end
+      launching_xiaozhi = launch_xiaozhi_ui("wake") ~= false
+    end
+    if launching_xiaozhi then
+      apply_service_ui_suppression("xiaozhi")
+    else
+      apply_service_ui_suppression()
+    end
+    if launching_xiaozhi then
+      -- 唤醒后直接切换小智应用：由前台应用界面接管，服务不再弹出悬浮界面。
+      return true
     end
     if not cfg.websocket or not cfg.websocket.url or cfg.websocket.url == "" then
       return show_pairing_code()
     end
     if s == State.IDLE then
-      if not foreground_xiaozhi then
+      if not foreground_xiaozhi and not launching_xiaozhi then
         self.ui:show_notification(cfg.WAKE_WORD, 1200)
       end
       -- Make the service overlay visible before touching I2S/network state.
@@ -838,6 +852,9 @@ function M.new(cfg, load_module)
     end
     cancel_external_return()
     if self.audio then self.audio:set_mode("off") end
+    if cfg.SERVICE_MODE and app_id == "xiaozhi" then
+      apply_service_ui_suppression("xiaozhi")
+    end
     if not cfg.SERVICE_MODE then
       notify_wake_service_for_app(app_id, allow_wake_service, 1200)
     end
@@ -854,6 +871,8 @@ function M.new(cfg, load_module)
             and not temporary_wake_backoff_active() then
           self.audio:set_mode("wake")
         end
+      elseif cfg.SERVICE_MODE and app_id == "xiaozhi" then
+        apply_service_ui_suppression()
       end
     end
     if tmr and tmr.create then
@@ -1053,6 +1072,7 @@ function M.new(cfg, load_module)
   suspend_audio_for_app = function(app_id)
     if not cfg.SERVICE_MODE then return false end
     self.current_app_id = app_id
+    apply_service_ui_suppression()
     if self.audio_suspended_by_app and self.audio_suspended_app_id == app_id then
       return true
     end
@@ -1122,9 +1142,11 @@ function M.new(cfg, load_module)
   on_app_change = function(app_id, source)
     app_id = type(app_id) == "string" and app_id ~= "" and app_id or "launcher"
     if not cfg.SERVICE_MODE then return true end
+    -- 先记录当前前台应用，确保小智应用进入前台时悬浮 UI 立即让位给前台界面。
+    self.current_app_id = app_id
+    apply_service_ui_suppression(app_id)
     update_wake_backend(app_id)
     if app_id == "xiaozhi" then
-      apply_service_ui_suppression()
       return resume_audio_for_app(app_id)
     end
     if app_id == "xiaozhi-service" or app_id == "xiaozhi_wake" then

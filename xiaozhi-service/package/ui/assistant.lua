@@ -3,15 +3,35 @@ local M = {}
 
 local W, H = 200, 100
 local X, Y = 0, 140
-local PANEL = 0x1F2937
-local PANEL_ALT = 0x312E81
-local BUBBLE_GREEN = 0x95EC69
+local AVATAR_SIZE = 64
+local AVATAR_X, AVATAR_Y = 8, 18
+local TEXT_X, TEXT_Y, TEXT_W = 80, 12, 114
 local WHITE = 0xF9FAFB
-local ACCENT = 0xA78BFA
-local ERROR = 0x7F1D1D
+local SHADOW = 0x000000
 local BUBBLE_PAGE_MS = 2200
 local BUBBLE_LINE_WIDTH = 112
 local BUBBLE_LINES = 4
+
+-- 与前台小智应用字幕 UI 相同的表情/头像映射，悬浮角色助手复用同一套圆形头像。
+local emotion_alias = {
+  microchip_ai = "neutral",
+  listening = "thinking",
+  speaking = "happy",
+  download = "thinking",
+  link = "happy",
+  triangle_exclamation = "confused",
+  circle_xmark = "sad",
+  cloud_slash = "sad",
+}
+local state_avatar = {
+  starting = "thinking",
+  activating = "thinking",
+  connecting = "thinking",
+  listening = "thinking",
+  speaking = "happy",
+  fatal_error = "sad",
+  idle = "neutral",
+}
 
 local function clip(text, max_chars)
   text = tostring(text or ""):gsub("[%c]+", " ")
@@ -69,8 +89,8 @@ function M.new(cfg)
     assistant_text = "",
     notice = "",
     stopped = false,
-    character_rgb565 = nil,
-    character_name = nil,
+    avatar_name = nil,
+    avatars = {},
     native_font = nil,
     native_font_path = nil,
     bubble_cache_data = nil,
@@ -88,12 +108,6 @@ function M.new(cfg)
       if ok and type(raw) == "string" then return raw end
     end
     return nil
-  end
-
-  local function safe_name(value)
-    value = type(value) == "string" and value:match("^%s*(.-)%s*$"):lower() or ""
-    if value ~= "" and #value <= 48 and value:match("^[%w_.%-]+$") then return value end
-    return "xiaozhi_chibi"
   end
 
   local function rect(x, y, w, h, color, radius, opa)
@@ -116,92 +130,95 @@ function M.new(cfg)
     end
   end
 
-  local function text(x, y, w, value, color, size, align)
-    if not lv_canvas_draw_text then return end
-    pcall(lv_canvas_draw_text, self.canvas, x, y, w, tostring(value or ""), {
-      color = color or WHITE,
-      opa = 255,
-      align = align or LV_TEXT_ALIGN_LEFT,
-      font_size = size or 16,
-    })
+  local function avatar_file(name)
+    return (cfg.SERVICE_DIR or "/sd/apps/xiaozhi-service") .. "/ui/avatar/" .. name .. ".rgb565"
   end
 
-  local function draw_character()
-    if self.character_rgb565 and lv_canvas_blit_rgb565 then
-      local ok, result = pcall(lv_canvas_blit_rgb565, self.canvas, 0, 1, 58, 98,
-        self.character_rgb565, { byte_order = "little" })
-      if ok and result ~= false then return end
+  local function avatar_data(name)
+    if not name or name == "" then name = "neutral" end
+    local data = self.avatars[name]
+    if data then return data end
+    data = read_binary(avatar_file(name))
+    if data and #data == AVATAR_SIZE * AVATAR_SIZE * 2 then
+      self.avatars[name] = data
+      return data
     end
-    -- Compact Canvas-only anime bust in the left 60 px.
-    arc(29, 33, 24, 180, 360, ACCENT, 8)
-    rect(10, 29, 40, 43, 0xFDE7D7, 16)
-    line(14, 35, 22, 25, ACCENT, 5)
-    line(22, 25, 29, 37, ACCENT, 5)
-    line(29, 37, 38, 24, ACCENT, 5)
-    line(38, 24, 48, 35, ACCENT, 5)
-    arc(21, 49, 4, 190, 350, 0x312E81, 2)
-    arc(39, 49, 4, 190, 350, 0x312E81, 2)
-    if self.state == "speaking" or self.emotion == "happy" then
-      arc(30, 60, 7, 10, 170, 0xBE123C, 2)
-    elseif self.state == "listening" then
-      arc(30, 60, 3, 0, 360, 0xBE123C, 2)
+    return nil
+  end
+
+  local function avatar_name()
+    local em = tostring(self.emotion or "neutral")
+    local mapped = emotion_alias[em] or em
+    if self.state == "idle" then return "neutral" end
+    local from_state = state_avatar[self.state]
+    if em == "" or em == "neutral" or em == "microchip_ai" then
+      return from_state or "neutral"
+    end
+    if avatar_data(mapped) then return mapped end
+    return from_state or "neutral"
+  end
+
+  local function draw_avatar_fallback(name)
+    local x, y = AVATAR_X, AVATAR_Y
+    local happy = name == "happy" or name == "laughing" or name == "loving" or name == "winking"
+    local sad = name == "sad" or name == "crying" or name == "confused" or name == "angry"
+    local thinking = name == "thinking" or name == "confused"
+    rect(x, y, AVATAR_SIZE, AVATAR_SIZE, 0xFFCC4D, AVATAR_SIZE // 2, 255)
+    rect(x + 14, y + 22, 10, 14, 0x664500, 5, 255)
+    rect(x + 40, y + 22, 10, 14, 0x664500, 5, 255)
+    if happy then
+      arc(x + 32, y + 40, 13, 10, 170, 0x664500, 3)
+    elseif sad then
+      arc(x + 32, y + 52, 11, 200, 340, 0x664500, 3)
+    elseif thinking then
+      line(x + 25, y + 46, x + 39, y + 42, 0x664500, 3)
     else
-      line(26, 61, 34, 61, 0xBE123C, 2)
+      line(x + 26, y + 45, x + 38, y + 45, 0x664500, 3)
     end
-    rect(12, 70, 36, 28, ACCENT, 12)
   end
 
-  local function bubble_rgb565()
-    if self.bubble_cache_data then
-      return self.bubble_cache_data
-    end
-    local chunks = {}
-    local transparent_px = string.char(0, 0)
-    local green_px = string.char(0x6D, 0x97)
-    for y = 0, 75 do
-      local row, run_pixel, run_length = {}, nil, 0
-      for x = 0, 125 do
-        local outside = (x < 8 and y < 8 and (x-8)^2+(y-8)^2 > 64)
-          or (x > 117 and y < 8 and (x-117)^2+(y-8)^2 > 64)
-          or (x < 8 and y > 67 and (x-8)^2+(y-67)^2 > 64)
-          or (x > 117 and y > 67 and (x-117)^2+(y-67)^2 > 64)
-        local pixel = outside and transparent_px or green_px
-        if pixel == run_pixel then
-          run_length = run_length + 1
-        else
-          if run_length > 0 then row[#row + 1] = string.rep(run_pixel, run_length) end
-          run_pixel, run_length = pixel, 1
-        end
+  local function draw_avatar(name)
+    local data = avatar_data(name)
+    if not data and name ~= "neutral" then data = avatar_data("neutral") end
+    if data and lv_canvas_blit_rgb565 then
+      local ok, result = pcall(lv_canvas_blit_rgb565, self.canvas, AVATAR_X, AVATAR_Y,
+        AVATAR_SIZE, AVATAR_SIZE, data, { byte_order = "little" })
+      if ok and result ~= false then
+        self.avatar_name = name
+        return
       end
-      if run_length > 0 then row[#row + 1] = string.rep(run_pixel, run_length) end
-      chunks[#chunks + 1] = table.concat(row)
     end
-    local data = table.concat(chunks)
-    self.bubble_cache_data = data
-    return data
+    self.avatar_name = name
+    draw_avatar_fallback(name)
+  end
+
+  local function draw_text(x, y, w, value, font)
+    if not lv_canvas_draw_text then return end
+    local value = tostring(value or "")
+    if value == "" then return end
+    -- 纯文字显示：无底框、无气泡；用 1px 阴影保证浅色/深色背景都可读。
+    pcall(lv_canvas_draw_text, self.canvas, x + 1, y + 1, w, value, {
+      color = SHADOW, opa = 200, align = LV_TEXT_ALIGN_LEFT,
+      font_size = 16, font_handle = font,
+    })
+    pcall(lv_canvas_draw_text, self.canvas, x, y, w, value, {
+      color = WHITE, opa = 255, align = LV_TEXT_ALIGN_LEFT,
+      font_size = 16, font_handle = font,
+    })
   end
 
   local function render_now()
     if not self.canvas or self.stopped then return end
+    if service_ui.clear then pcall(service_ui.clear, self.canvas) end
     if lv_canvas_frame_begin then pcall(lv_canvas_frame_begin, self.canvas) end
-    draw_character()
-    local point_color = self.state == "speaking" and 0x2563EB
-      or (self.state == "listening" and 0x22C55E or 0xDC2626)
-    rect(61, 13, 8, 8, point_color, 4)
-    local reply = self.assistant_text ~= "" and self.assistant_text
-      or (self.notice ~= "" and self.notice or self.status)
-    if self.assistant_text ~= "" and #self.bubble_pages > 0 then
-      reply = self.bubble_pages[self.bubble_page_index] or self.bubble_pages[1] or reply
-    end
-    if lv_canvas_blit_rgb565 then
-      local data = self.bubble_visible and bubble_rgb565() or string.rep("\0", 126 * 76 * 2)
-      pcall(lv_canvas_blit_rgb565, self.canvas, 72, 12, 126, 76, data, { byte_order = "little" })
-      if self.bubble_visible and self.native_font and lv_canvas_draw_text then
-        pcall(lv_canvas_draw_text, self.canvas, 78, 15, 114, reply, {
-          color = 0x111111, opa = 255, align = LV_TEXT_ALIGN_LEFT,
-          font_size = 16, font_handle = self.native_font,
-        })
+    draw_avatar(avatar_name())
+    if self.bubble_visible and self.native_font then
+      local reply = self.assistant_text ~= "" and self.assistant_text
+        or (self.notice ~= "" and self.notice or self.status)
+      if self.assistant_text ~= "" and #self.bubble_pages > 0 then
+        reply = self.bubble_pages[self.bubble_page_index] or self.bubble_pages[1] or reply
       end
+      draw_text(TEXT_X, TEXT_Y, TEXT_W, reply, self.native_font)
     end
     if lv_canvas_frame_end then pcall(lv_canvas_frame_end, self.canvas) end
     local visible = false
@@ -226,11 +243,6 @@ function M.new(cfg)
   local function ensure_canvas()
     if self.canvas then return true end
     if not service_ui or not service_ui.acquire then return false end
-    if not self.character_rgb565 then
-      self.character_name = safe_name((cfg.UI and cfg.UI.character) or cfg.UI_CHARACTER)
-      self.character_rgb565 = read_binary((cfg.SERVICE_DIR or "/sd/apps/xiaozhi-service")
-        .. "/ui/character/" .. self.character_name .. ".rgb565")
-    end
     local id, err = service_ui.acquire(X, Y, W, H)
     if not id then
       print("[xiaozhi] service_ui.acquire failed", tostring(err or ""))
@@ -261,8 +273,8 @@ function M.new(cfg)
     end
     self.bubble_visible = false
     self.bubble_cache_data = nil
-    self.character_rgb565 = nil
-    self.character_name = nil
+    self.avatar_name = nil
+    self.avatars = {}
     if collectgarbage then pcall(collectgarbage, "collect") end
   end
 
@@ -391,12 +403,19 @@ function M.new(cfg)
   end
 
   function self:diagnostics()
+    local visible = false
+    if self.canvas and service_ui and service_ui.is_visible then
+      local ok, v = pcall(service_ui.is_visible, self.canvas)
+      visible = ok and v == true
+    end
     return {
       lv_font_load = type(rawget(_G, "lv_font_load")),
       lv_font_free = type(rawget(_G, "lv_font_free")),
       native_font = self.native_font,
       native_font_path = self.native_font_path,
-      character = self.character_name,
+      avatar = self.avatar_name,
+      canvas = self.canvas,
+      visible = visible,
     }
   end
 
